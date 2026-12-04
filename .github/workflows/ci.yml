@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      # -short skips the tests that drive an installed browser.
+      - run: go test -short ./...
+      - run: go build -trimpath -o stg-bin ./cmd/stg
+      - name: Smoke test the binary
+        shell: bash
+        run: |
+          ./stg-bin paths
+          ./stg-bin categories > /dev/null
