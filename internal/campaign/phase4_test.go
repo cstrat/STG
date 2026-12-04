@@ -128,7 +128,7 @@ func TestSecuritySimulations(t *testing.T) {
 		return strings.Join(v, ",")
 	}
 	if got := verdicts("sim-dlp"); got != "allowed,allowed,allowed,allowed,blocked" {
-		t.Errorf("dlp verdicts: %s", got)
+		t.Errorf("dlp verdicts: %s (%s)", got, by["sim-dlp"][len(by["sim-dlp"])-1].Error)
 	}
 	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), "card_number=") {
 		t.Errorf("sink saw %d uploads", uploads.Load())

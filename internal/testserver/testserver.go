@@ -9,6 +9,7 @@ package testserver
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -175,7 +176,7 @@ func New(fixtureDir string) (*Server, error) {
 	mux.HandleFunc(Links, page("Links", `<a href="/allowed">same site</a> <a href="https://other.example/">off site</a>`))
 
 	return &Server{
-		HTTP:     httptest.NewServer(mux),
+		HTTP:     httptest.NewServer(readUpload(mux)),
 		DNSBlock: httptest.NewTLSServer(dns),
 		BadTLS:   httptest.NewTLSServer(page("Untrusted", "<p>An ordinary page behind an untrusted certificate.</p>")),
 	}, nil
@@ -190,4 +191,17 @@ func (s *Server) Close() {
 	s.HTTP.Close()
 	s.DNSBlock.Close()
 	s.BadTLS.Close()
+}
+
+// readUpload reads the request body before the page is served, as an
+// inspecting proxy does before it answers an upload. Without it the server
+// closes on unread data, which on Windows resets the connection and loses the
+// reply.
+func readUpload(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
