@@ -169,5 +169,9 @@ make snapshot   # release archives with GoReleaser (needs a git repository)
 
 `go test -short ./...` skips the tests that need an installed browser.
 
+## Licence
+
+STG is released under the [MIT License](LICENSE).
+
 The embedded fonts (Inter, VT323, Press Start 2P) are under the SIL Open Font
 License; the licence texts are in `third_party/fonts/`.
