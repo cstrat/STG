@@ -1,0 +1,57 @@
+# GoReleaser config for STG. Needs GoReleaser v2 and a git repository.
+#
+#   goreleaser release --snapshot --clean   # local test build into dist/, publishes nothing
+#   git tag v1.0.0 && goreleaser release    # tagged release
+#
+# No Node, no CGO and no browser download: the build is plain `go build`.
+version: 2
+project_name: stg
+dist: dist
+
+before:
+  hooks:
+    - go vet ./...
+    # -short skips the tests that need an installed browser.
+    - go test -short ./...
+
+builds:
+  - id: stg
+    main: ./cmd/stg
+    binary: stg
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X stg/internal/app.Version={{ .Version }}
+    goos: [linux, windows, darwin]
+    goarch: [arm64, amd64]
+    ignore:
+      - goos: windows
+        goarch: arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: stg
+    name_template: "stg_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - examples/*
+      - third_party/fonts/*
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

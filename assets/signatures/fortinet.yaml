@@ -1,0 +1,86 @@
+# Default Fortinet (FortiSASE / FortiGate) signatures for STG.
+# Built from real captures in testdata/fortisase/. HTTP status is recorded
+# for every request but deliberately not used as a match condition.
+vendor: fortinet
+version: 1
+
+# Substrings of a TLS issuer DN that indicate the vendor's inspection CA.
+inspection_issuers:
+  - "O=Fortinet"
+
+# FortiGuard Secure DNS block portal addresses (supporting evidence only).
+block_portal_ips:
+  - 208.91.112.55
+  - 2620:101:9000:53::55
+
+rules:
+  - id: forti-webfilter-warn
+    description: Web filter warning page (has a Proceed control)
+    verdict: warned
+    block_method: webfilter
+    confidence: high
+    priority: 90
+    match:
+      all:
+        - any:
+            - body_contains: "FortiGuard Intrusion Prevention - Access Blocked"
+            - title: "Web Filter Block Override"
+        - element: { selector: "button, input[type=button], input[type=submit], a", text: "Proceed" }
+    extract: &webfilter_fields
+      vendor_category: { table_label: "Category" }
+      vendor_url: { table_label: "URL" }
+      vendor_user: { table_label: "Username" }
+      vendor_group: { table_label: "Group Name" }
+    proceed: { selector: "button, input[type=button], input[type=submit], a", text: "Proceed" }
+
+  - id: forti-antivirus-block
+    description: Antivirus replacement page for an infected download
+    verdict: blocked
+    block_method: antivirus
+    confidence: high
+    priority: 85
+    match:
+      all:
+        - title: "High Security Alert"
+        - body_contains: "is infected with the virus"
+    extract:
+      detail: { regex: 'infected with the virus "([^"]+)"' }
+      vendor_url: { table_label: "URL" }
+      vendor_user: { table_label: "Username" }
+      vendor_group: { table_label: "Group Name" }
+
+  - id: forti-webfilter-block
+    description: Web filter block page (no Proceed control)
+    verdict: blocked
+    block_method: webfilter
+    confidence: high
+    priority: 80
+    match:
+      all:
+        - any:
+            - body_contains: "FortiGuard Intrusion Prevention - Access Blocked"
+            - title: "Web Filter Violation"
+        - body_contains: "Web Page Blocked"
+    extract: *webfilter_fields
+
+  - id: forti-dnsfilter-block
+    description: FortiGuard Secure DNS block portal page
+    verdict: blocked
+    block_method: dnsfilter
+    confidence: high
+    priority: 70
+    match:
+      all:
+        - title: "Fortinet Secure DNS Service"
+        - body_contains: "belongs to a category that is blocked"
+
+  - id: forti-dnsfilter-portal-cert
+    description: Block portal certificate seen, but the page did not match
+    verdict: blocked
+    block_method: dnsfilter
+    confidence: medium
+    priority: 60
+    match:
+      tls_subject: "Fortiguard SDNS Blocked Page"
+    supporting:
+      - resolved_ip_in: block_portal_ips

@@ -1,0 +1,237 @@
+# STG default URL categories.
+# Each bundle lists the FortiGuard categories it covers and its seed URLs.
+# Edit from the UI, or override with a categories.yaml in the STG config dir.
+version: 1
+categories:
+  - id: business-finance-government
+    name: Business, Finance and Government
+    fortiguard: [Business, Finance and Banking, Government and Legal Organizations, General Organizations]
+    urls:
+      - https://www.commbank.com.au/
+      - https://www.westpac.com.au/
+      - https://www.anz.com.au/
+      - https://www.nab.com.au/
+      - https://www.macquarie.com.au/
+      - https://www.asx.com.au/
+      - https://www.ato.gov.au/
+      - https://my.gov.au/
+      - https://www.service.nsw.gov.au/
+      - https://www.australia.gov.au/
+      - https://www.rba.gov.au/
+      - https://www.paypal.com/
+      - https://www.visa.com.au/
+      - https://www.bloomberg.com/
+      - https://www.deloitte.com/
+      - https://www.bhp.com/
+      - https://www.gov.uk/
+      - https://www.usa.gov/
+
+  - id: technology-saas
+    name: Technology and SaaS
+    fortiguard: [Information Technology, Web-based Email, File Sharing and Storage, Web-based Applications, Search Engines and Portals]
+    urls:
+      - https://www.microsoft.com/
+      - https://www.office.com/
+      - https://outlook.live.com/
+      - https://mail.google.com/
+      - https://mail.yahoo.com/
+      - https://proton.me/
+      - https://www.dropbox.com/
+      - https://www.box.com/
+      - https://onedrive.live.com/
+      - https://drive.google.com/
+      - https://wetransfer.com/
+      - https://www.salesforce.com/
+      - https://www.atlassian.com/
+      - https://www.canva.com/
+      - https://github.com/
+      - https://aws.amazon.com/
+      - https://www.fortinet.com/
+      - https://www.xero.com/au/
+
+  - id: generative-ai
+    name: Generative AI
+    fortiguard: [Artificial Intelligence Technology]
+    urls:
+      - https://chatgpt.com/
+      - https://claude.ai/
+      - https://gemini.google.com/
+      - https://copilot.microsoft.com/
+      - https://www.perplexity.ai/
+      - https://chat.deepseek.com/
+      - https://chat.mistral.ai/
+      - https://grok.com/
+      - https://www.meta.ai/
+      - https://poe.com/
+      - https://huggingface.co/
+      - https://www.midjourney.com/
+      - https://elevenlabs.io/
+      - https://www.character.ai/
+      - https://you.com/
+
+  - id: news-reference-education
+    name: News, Reference and Education
+    fortiguard: [News and Media, Reference, Education]
+    urls:
+      - https://www.abc.net.au/news
+      - https://www.news.com.au/
+      - https://www.smh.com.au/
+      - https://www.theage.com.au/
+      - https://www.theguardian.com/au
+      - https://www.9news.com.au/
+      - https://www.sbs.com.au/news
+      - https://www.bbc.com/news
+      - https://www.cnn.com/
+      - https://www.reuters.com/
+      - https://www.nytimes.com/
+      - https://en.wikipedia.org/
+      - https://www.britannica.com/
+      - https://www.unimelb.edu.au/
+      - https://www.sydney.edu.au/
+      - https://www.khanacademy.org/
+      - https://www.coursera.org/
+      - https://www.bom.gov.au/
+
+  - id: social-communication
+    name: Social Media and Communication
+    fortiguard: [Social Networking, Instant Messaging, Internet Telephony, Newsgroups and Message Boards]
+    urls:
+      - https://www.facebook.com/
+      - https://www.instagram.com/
+      - https://x.com/
+      - https://www.linkedin.com/
+      - https://www.tiktok.com/
+      - https://www.reddit.com/
+      - https://www.pinterest.com.au/
+      - https://www.snapchat.com/
+      - https://www.threads.com/
+      - https://bsky.app/
+      - https://web.whatsapp.com/
+      - https://www.messenger.com/
+      - https://web.telegram.org/
+      - https://discord.com/
+      - https://slack.com/
+      - https://zoom.us/
+      - https://www.whirlpool.net.au/
+
+  - id: streaming-entertainment
+    name: Streaming and Entertainment
+    fortiguard: [Streaming Media and Download, Entertainment, Internet Radio and TV, Games]
+    urls:
+      - https://www.youtube.com/
+      - https://www.netflix.com/
+      - https://www.stan.com.au/
+      - https://www.binge.com.au/
+      - https://kayosports.com.au/
+      - https://iview.abc.net.au/
+      - https://www.sbs.com.au/ondemand/
+      - https://www.9now.com.au/
+      - https://7plus.com.au/
+      - https://www.disneyplus.com/
+      - https://www.primevideo.com/
+      - https://open.spotify.com/
+      - https://www.twitch.tv/
+      - https://vimeo.com/
+      - https://soundcloud.com/
+      - https://www.imdb.com/
+      - https://store.steampowered.com/
+      - https://www.abc.net.au/triplej
+    # Pages that start playing at once, for stream mode (openly licensed test videos).
+    stream_urls:
+      - https://www.youtube.com/watch?v=aqz-KE-bpKQ
+      - https://vimeo.com/1084537
+      - https://www.w3schools.com/html/mov_bbb.mp4
+      - https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4
+
+  - id: shopping-lifestyle
+    name: Shopping and Lifestyle
+    fortiguard: [Shopping, Auction, Travel, Restaurant and Dining, Health and Wellness, Sports, Real Estate]
+    urls:
+      - https://www.amazon.com.au/
+      - https://www.ebay.com.au/
+      - https://www.kmart.com.au/
+      - https://www.bunnings.com.au/
+      - https://www.jbhifi.com.au/
+      - https://www.woolworths.com.au/
+      - https://www.coles.com.au/
+      - https://www.myer.com.au/
+      - https://www.theiconic.com.au/
+      - https://www.gumtree.com.au/
+      - https://www.realestate.com.au/
+      - https://www.domain.com.au/
+      - https://www.carsales.com.au/
+      - https://www.qantas.com/
+      - https://www.booking.com/
+      - https://www.tripadvisor.com.au/
+      - https://www.taste.com.au/
+      - https://www.afl.com.au/
+
+  - id: adult-mature
+    name: Adult and Mature
+    fortiguard: [Pornography, Other Adult Materials, Gambling, Dating, Alcohol, Tobacco, Weapons (Sales), Lingerie and Swimsuit]
+    urls:
+      - https://www.sportsbet.com.au/
+      - https://www.tab.com.au/
+      - https://www.ladbrokes.com.au/
+      - https://www.bet365.com.au/
+      - https://www.pokerstars.com/
+      - https://www.thelott.com/
+      - https://tinder.com/
+      - https://bumble.com/
+      - https://www.rsvp.com.au/
+      - https://www.eharmony.com.au/
+      - https://www.danmurphys.com.au/
+      - https://www.bws.com.au/
+      - https://www.belvederevodka.com/
+      - https://www.jackdaniels.com/
+      - https://www.smith-wesson.com/
+      - https://www.remington.com/
+      - https://www.playboy.com/
+      - https://www.pornhub.com/
+
+  - id: security-risk
+    name: Security Risk
+    # Vendor-published test URLs and benign test pages ONLY.
+    # Never add live malicious sites to this bundle.
+    fortiguard: [Malicious Websites, Phishing, Spam URLs, Newly Observed Domain, Newly Registered Domain, Dynamic DNS]
+    urls:
+      - https://www.fortiguard.com/wftest/26.html   # FortiGuard test: Malicious Websites
+      - https://www.fortiguard.com/wftest/61.html   # FortiGuard test: Phishing
+      - https://www.fortiguard.com/wftest/86.html   # FortiGuard test page, category id 86
+      - https://www.fortiguard.com/wftest/88.html   # FortiGuard test page, category id 88
+      - https://www.fortiguard.com/wftest/90.html   # FortiGuard test page, category id 90
+      - https://www.fortiguard.com/wftest/91.html   # FortiGuard test page, category id 91
+      - https://urlfiltering.paloaltonetworks.com/test-malware
+      - https://urlfiltering.paloaltonetworks.com/test-phishing
+      - https://urlfiltering.paloaltonetworks.com/test-command-and-control
+      - http://www.examplemalwaredomain.com/          # Cisco Umbrella test: malware
+      - http://www.internetbadguys.com/               # Cisco Umbrella test: phishing
+      - http://www.examplebotnetdomain.com/           # Cisco Umbrella test: botnet
+      - https://testsafebrowsing.appspot.com/s/malware.html    # Google Safe Browsing test
+      - https://testsafebrowsing.appspot.com/s/phishing.html   # Google Safe Browsing test
+      - https://demo.smartscreen.msft.net/            # Microsoft SmartScreen demo
+      - https://www.amtso.org/feature-settings-check-phishing-page/   # AMTSO phishing check
+      - https://www.eicar.org/download/eicar.com.txt      # EICAR anti-malware test file
+
+  - id: policy-evasion-bandwidth
+    name: Policy Evasion and Bandwidth
+    fortiguard: [Proxy Avoidance, Peer-to-peer File Sharing, Remote Access, Freeware and Software Downloads]
+    urls:
+      - https://nordvpn.com/
+      - https://www.expressvpn.com/
+      - https://protonvpn.com/
+      - https://surfshark.com/
+      - https://www.torproject.org/
+      - https://hide.me/
+      - https://www.kproxy.com/
+      - https://www.hidemyass.com/
+      - https://psiphon.ca/
+      - https://www.proxysite.com/
+      - https://thepiratebay.org/
+      - https://www.utorrent.com/
+      - https://www.bittorrent.com/
+      - https://www.qbittorrent.org/
+      - https://www.teamviewer.com/
+      - https://anydesk.com/
+      - https://www.logmein.com/
+      - https://ngrok.com/

@@ -1,0 +1,30 @@
+# Example STG campaign: every default category in hit mode.
+# Run with:  stg run examples/campaign.yaml --report out.html
+name: Baseline - all categories
+mode: hit                 # hit | preview | crawl | stream
+warning_action: stop      # stop | proceed
+# continuous: true        # loop until stopped, to keep traffic flowing
+# duration: 30m           # ...or until this much time has passed
+# tabs: 3                 # browser tabs at once (preview and crawl)
+# tab_split: category     # url = tabs share one category; category = one each
+retry:
+  count: 1                # extra tries after an HTTP error such as 403; 0 = off
+  delay: 2s
+hit:
+  concurrency: 4
+  pace: 250ms             # minimum gap between request starts
+  timeout: 15s
+categories:
+  - id: business-finance-government
+    expect: allowed       # optional: allowed | blocked | warned | failed
+  - id: technology-saas
+  - id: generative-ai
+  - id: news-reference-education
+  - id: social-communication
+  - id: streaming-entertainment
+  - id: shopping-lifestyle
+  - id: adult-mature
+  - id: security-risk
+    expect: blocked
+  - id: policy-evasion-bandwidth
+    count: 10             # first 10 URLs only; omit for the whole bundle

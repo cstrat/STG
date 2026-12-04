@@ -1,0 +1,9 @@
+HTTP/2 403 
+content-type: text/html
+cache-control: no-cache
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-security-policy: frame-ancestors 'self'
+content-length: 30485
+

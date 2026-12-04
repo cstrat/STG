@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{.Theme}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STG report: {{.Run.Name}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">STG</span><span class="sub">SASE Traffic Generator</span></div>
+  <h1>{{.Run.Name}}</h1>
+  <dl class="meta">
+    <div><dt>Started</dt><dd>{{.Run.Started.Format "2 Jan 2006 15:04:05 MST"}}</dd></div>
+    <div><dt>Duration</dt><dd>{{.Duration}}</dd></div>
+    <div><dt>Status</dt><dd>{{.Run.Status}}{{if .Run.Note}} ({{.Run.Note}}){{end}}</dd></div>
+    {{if .Run.Tunnel}}<div><dt>SASE tunnel</dt><dd>{{.TunnelLabel}}</dd></div>{{end}}
+    <div><dt>Egress IP</dt><dd>{{if .Run.EgressIP}}{{.Run.EgressIP}}{{else}}unknown{{end}}</dd></div>
+    <div><dt>Requests</dt><dd>{{.Totals.Total}}</dd></div>
+  </dl>
+</header>
+
+<section class="tiles">
+  {{range verdicts}}
+  <div class="tile v-{{.}}">
+    <div class="tile-label"><span class="ico" aria-hidden="true">{{icon .}}</span>{{label .}}</div>
+    <div class="tile-num">{{$.Totals.Count .}}</div>
+    <div class="tile-sub">{{pct ($.Totals.Pct .)}} of requests</div>
+  </div>
+  {{end}}
+  <div class="tile">
+    <div class="tile-label">Expected verdicts</div>
+    {{if or .Pass .Fail}}
+    <div class="tile-num">{{.Pass}}<small> / {{.Fail}}</small></div>
+    <div class="tile-sub">passed / failed</div>
+    {{else}}
+    <div class="tile-num">-</div>
+    <div class="tile-sub">none set</div>
+    {{end}}
+  </div>
+</section>
+
+<section>
+  <h2>Results by category</h2>
+  <p class="legend" aria-hidden="true">
+    {{range verdicts}}<span class="key"><i class="sw v-{{.}}"></i>{{icon .}} {{label .}}</span>{{end}}
+  </p>
+  <div class="scroll">
+  <table class="cats">
+    <thead><tr>
+      <th>Category</th><th class="barcol">Split</th>
+      <th class="n">Total</th><th class="n">Allowed</th><th class="n">Blocked</th><th class="n">Warned</th><th class="n">Failed</th>
+      <th class="n" title="Blocks and warnings by enforcement point">Web / DNS / other</th>
+      <th>Inspected</th><th>Expected</th><th>Result</th>
+    </tr></thead>
+    <tbody>
+    {{range .Categories}}
+    <tr>
+      <td><strong>{{.Name}}</strong>
+        {{if .FortiGuard}}<div class="dim">FortiGuard: {{join .FortiGuard ", "}}</div>{{end}}
+        {{if .VendorCats}}<div class="dim">Reported by service: {{join .VendorCats ", "}}</div>{{end}}
+      </td>
+      <td class="barcol"><div class="bar" role="img" aria-label="{{.Tally.Allowed}} allowed, {{.Tally.Blocked}} blocked, {{.Tally.Warned}} warned, {{.Tally.Failed}} failed">
+        {{$t := .Tally}}{{range verdicts}}{{if $t.Count .}}<span class="seg v-{{.}}" style="flex-grow:{{$t.Count .}}" title="{{label .}}: {{$t.Count .}} ({{pct ($t.Pct .)}})"></span>{{end}}{{end}}
+      </div></td>
+      <td class="n">{{.Tally.Total}}</td>
+      {{range verdicts}}<td class="n">{{$t.Count .}} <span class="dim">{{pct ($t.Pct .)}}</span></td>{{end}}
+      <td class="n">{{.Tally.WebFilter}} / {{.Tally.DNSFilter}} / {{.Tally.OtherMeth}}</td>
+      <td>{{.Inspected}} yes, {{.NotInsp}} no</td>
+      <td>{{if .Expected}}<span class="badge v-{{.Expected}}"><span aria-hidden="true">{{icon .Expected}}</span> {{label .Expected}}</span>{{else}}<span class="dim">-</span>{{end}}</td>
+      <td>{{if .Expected}}{{if .Fail}}<span class="res fail">✕ {{.Fail}} of {{.Tally.Total}} failed</span>{{else}}<span class="res pass">✓ Pass</span>{{end}}{{else}}<span class="dim">-</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+    <tfoot><tr>
+      <td><strong>All categories</strong></td><td></td>
+      <td class="n">{{.Totals.Total}}</td>
+      {{range verdicts}}<td class="n">{{$.Totals.Count .}} <span class="dim">{{pct ($.Totals.Pct .)}}</span></td>{{end}}
+      <td class="n">{{.Totals.WebFilter}} / {{.Totals.DNSFilter}} / {{.Totals.OtherMeth}}</td>
+      <td></td><td></td>
+      <td>{{if or .Pass .Fail}}{{.Pass}} passed, {{.Fail}} failed{{end}}</td>
+    </tr></tfoot>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Latency by category</h2>
+  <p class="dim">Total request time for requests that received a response (including block pages).</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Category</th><th class="n">Responses</th><th class="n">Min</th><th class="n">Median</th><th class="n">95th pct</th><th class="n">Average</th><th class="n">Max</th><th class="n">Median first byte</th></tr></thead>
+    <tbody>
+    {{range .Categories}}
+    <tr><td>{{.Name}}</td><td class="n">{{.Latency.Count}}</td><td class="n">{{ms .Latency.Min}}</td><td class="n">{{ms .Latency.Median}}</td><td class="n">{{ms .Latency.P95}}</td><td class="n">{{ms .Latency.Avg}}</td><td class="n">{{ms .Latency.Max}}</td><td class="n">{{ms .Latency.TTFB}}</td></tr>
+    {{end}}
+    </tbody>
+    <tfoot><tr><td><strong>All categories</strong></td><td class="n">{{.Latency.Count}}</td><td class="n">{{ms .Latency.Min}}</td><td class="n">{{ms .Latency.Median}}</td><td class="n">{{ms .Latency.P95}}</td><td class="n">{{ms .Latency.Avg}}</td><td class="n">{{ms .Latency.Max}}</td><td class="n">{{ms .Latency.TTFB}}</td></tr></tfoot>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Sites</h2>
+  <div class="scroll">
+  <table class="sites">
+    <thead><tr><th>Category</th><th>URL</th><th>Verdict</th><th>How</th><th>Service category</th><th class="n">Status</th><th>Inspected</th><th class="n">Time</th><th class="n">Bytes</th><th>Rule</th><th>Expected</th></tr></thead>
+    <tbody>
+    {{range .Results}}
+    <tr>
+      <td>{{.CategoryName}}</td>
+      <td class="url">{{if .ParentID}}<span class="dim">↳ </span>{{end}}{{.URL}}{{if and .FinalURL (ne .FinalURL .URL)}}<div class="dim">→ {{.FinalURL}}</div>{{end}}{{if .Detail}}<div class="dim">{{.Detail}}</div>{{end}}</td>
+      <td><span class="badge v-{{.Verdict}}"><span aria-hidden="true">{{icon .Verdict}}</span> {{label .Verdict}}</span>{{if .Proceeded}} <span class="dim">proceeded</span>{{end}}</td>
+      <td>{{method .}}{{if .Probed}} <span class="dim" title="Classified by the TLS probe after a certificate error">(probe)</span>{{end}}</td>
+      <td>{{.VendorCategory}}</td>
+      <td class="n">{{if .Status}}{{.Status}}{{else}}-{{end}}</td>
+      <td title="{{.TLSIssuer}}">{{if .Inspected}}{{.Inspected}}{{else}}-{{end}}</td>
+      <td class="n">{{ms .Timing.Total}}</td>
+      <td class="n">{{bytes .Bytes}}</td>
+      <td>{{if .Rule}}{{.Rule}} <span class="dim">{{.Confidence}}</span>{{end}}</td>
+      <td>{{if .Expected}}{{if deref .Pass}}<span class="res pass">✓ Pass</span>{{else}}<span class="res fail">✕ Expected {{.Expected}}</span>{{end}}{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{{if .Shots}}
+<section>
+  <h2>Block and warning pages</h2>
+  <div class="shots">
+  {{range .Shots}}
+    <figure><img src="{{.Src}}" alt="Screenshot of the {{.Result.Verdict}} page for {{.Result.URL}}">
+    <figcaption><span class="badge v-{{.Result.Verdict}}"><span aria-hidden="true">{{icon .Result.Verdict}}</span> {{label .Result.Verdict}}</span> {{.Result.URL}}</figcaption></figure>
+  {{end}}
+  </div>
+</section>
+{{end}}
+
+<footer>Generated by STG (SASE Traffic Generator) on {{.Generated.Format "2 Jan 2006 15:04 MST"}}.</footer>
+</body>
+</html>

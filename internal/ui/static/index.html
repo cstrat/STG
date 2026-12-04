@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="clean">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STG - SASE Traffic Generator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <span class="logo">STG</span>
+    <span class="tagline">SASE Traffic Generator</span>
+  </div>
+  <nav class="tabs" aria-label="Screens">
+    <a href="#/campaign">Campaign</a>
+    <a href="#/live">Live</a>
+    <a href="#/history">History</a>
+    <a href="#/settings">Settings</a>
+  </nav>
+  <div class="header-right">
+    <button id="shield" class="shield" type="button" hidden title="SASE tunnel check. Click to check again.">
+      <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M8 1.5 2.5 3.5v4.2c0 3.2 2.2 5.6 5.5 6.8 3.3-1.200 5.5-3.600 5.5-6.800V3.500z"/>
+        <path class="tick" d="m5.500 8 1.800 1.800 3.200-3.600"/>
+        <path class="slash" d="m3 13.500 10-11"/>
+      </svg>
+      <span id="shield-text">Tunnel</span>
+    </button>
+    <span id="status" class="status" role="status">Idle</span>
+    <button id="stop" class="btn danger" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true" class="ico-f"><path d="M3.5 3.5h9v9h-9z"/></svg>Stop</button>
+    <div class="theme-switch" role="group" aria-label="Theme">
+      <button type="button" data-set-theme="clean">Clean</button>
+      <button type="button" data-set-theme="retro">Retro</button>
+    </div>
+  </div>
+</header>
+<main id="view"></main>
+<div id="toast" role="alert" hidden></div>
+<noscript>STG needs JavaScript enabled in this browser.</noscript>
+</body>
+</html>
