@@ -194,8 +194,32 @@ func TestDLPVariants(t *testing.T) {
 		if err != nil {
 			t.Fatalf("kindsFor(%v): %v", keys, err)
 		}
-		vs := dlpVariants(kinds)
-		want := 3 * len(kinds)
+		all, _ := methodsFor(nil)
+		if n := len(dlpVariants(kinds, all)); n != 4*len(kinds)+map[bool]int{true: 2}[len(kinds) > 1] {
+			t.Errorf("%v: %d variants with every method", keys, n)
+		}
+		for _, v := range dlpVariants(kinds, all) {
+			sent := v.sent(NewGen(5))
+			isForm, hasFile := strings.Contains(v.shape, "web form"), strings.Contains(sent.Body, `filename="`)
+			if isForm && (hasFile || !strings.Contains(sent.ContentType, "form")) {
+				t.Errorf("%s: not a plain web form (%s)", v.name, sent.ContentType)
+			}
+		}
+		// One method alone gives only that method.
+		for _, m := range DLPMethods {
+			only, _ := methodsFor([]string{m})
+			want := len(kinds)
+			if len(kinds) > 1 && (m == "file" || m == "json") {
+				want++
+			}
+			if n := len(dlpVariants(kinds, only)); n != want {
+				t.Errorf("%v, method %s: %d variants, want %d", keys, m, n, want)
+			}
+		}
+		// The checks below are for the unencoded methods.
+		plain, _ := methodsFor([]string{"file", "json"})
+		vs := dlpVariants(kinds, plain)
+		want := 2 * len(kinds)
 		if len(kinds) > 1 {
 			want += 2
 		}
@@ -215,6 +239,9 @@ func TestDLPVariants(t *testing.T) {
 			body := regexp.MustCompile(`(?m)^--.*$`).ReplaceAllString(sent.Body, "")
 			// Labels reach the DLP engine as plain words: nothing is
 			// URL-encoded and no code-style field name is used.
+			if isFile := strings.Contains(sent.Body, `filename="`); isFile != strings.HasPrefix(sent.ContentType, "multipart/") {
+				t.Errorf("%s: a multipart upload must be a file upload, nothing else may be multipart", v.name)
+			}
 			if strings.Contains(sent.ContentType, "urlencoded") || regexp.MustCompile(`[a-z]_[a-z]`).MatchString(body) {
 				t.Errorf("%s: encoded or code-style content:\n%s", v.name, body)
 			}
@@ -246,5 +273,8 @@ func TestDLPVariants(t *testing.T) {
 	}
 	if _, err := kindsFor([]string{"passport"}); err == nil {
 		t.Error("unknown data type accepted")
+	}
+	if _, err := methodsFor([]string{"ftp"}); err == nil {
+		t.Error("unknown method accepted")
 	}
 }

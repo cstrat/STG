@@ -72,9 +72,16 @@ const DLP_KINDS = [
   ['medicare', 'Medicare numbers', 'Australian Medicare numbers',
     'Invented 10-digit numbers with a valid Medicare check digit, written spaced and unspaced. They belong to nobody.'],
 ];
+const DLP_METHODS = [
+  ['file', 'Text file', 'A text file attached to a multipart form, the way a browser uploads a file.'],
+  ['json', 'JSON', 'A JSON request body, the way a web application or API client sends data.'],
+  ['form', 'Web form', 'An ordinary URL-encoded web form. A DLP product may treat this as message content, not a file.'],
+  ['multipart', 'Multipart form', 'A multipart web form with no file in it. A DLP product may treat this as message content, not a file.'],
+];
 const SHAPE_NOTES = [
   ['', 'Every number has its label in plain words right beside it (for example "Tax File Number (TFN)"), because DLP rules for these numbers usually only match when such a keyword is next to the number.'],
-  ['web form', 'Sent as a multipart web form, so field names and values travel as plain text. The lines starting with "--" separate the fields.'],
+  ['URL-encoded', 'Sent the way a browser submits an ordinary form: each space becomes "+" and punctuation is percent-encoded, so a label reads Tax+File+Number. A DLP product may inspect this as message content, under different rules from files.'],
+  ['web form (multipart)', 'Sent as a multipart web form with no file in it: field names and values travel as plain text, and the lines starting with "--" separate the fields. A DLP product may inspect this as message content, under different rules from files.'],
   ['file upload', 'Sent as a file attachment in a multipart form, the way a browser uploads a file. The lines starting with "--" separate the parts.'],
 ];
 const fmtSize = (n) => (n < 1024 ? n + ' bytes' : (n / 1024).toFixed(1) + ' KB');
@@ -130,8 +137,11 @@ function viewSent(r) {
   }).catch(oops);
 }
 
-function previewDLP(data) {
-  api('GET', '/api/sim/dlp/preview' + (data && data.length ? '?data=' + data.join(',') : '')).then((items) => {
+function previewDLP(t) {
+  const q = [];
+  if (t && t.data && t.data.length) q.push('data=' + t.data.join(','));
+  if (t && t.methods && t.methods.length) q.push('methods=' + t.methods.join(','));
+  api('GET', '/api/sim/dlp/preview' + (q.length ? '?' + q.join('&') : '')).then((items) => {
     showUploads('What the DLP test uploads', SENT_INTRO + ' These are examples: the numbers are different on every run, the shapes are the same. Each upload goes to every target.', items);
   }).catch(oops);
 }
@@ -282,6 +292,7 @@ function draftCampaign() {
     if (t.count > 0) out.count = t.count;
     if (t.interval) out.interval = t.interval;
     if (t.type === 'dlp' && t.data && t.data.length) out.data = t.data;
+    if (t.type === 'dlp' && t.methods && t.methods.length) out.methods = t.methods;
     return out;
   });
   if (!c.continuous) c.duration = '0s';
@@ -400,7 +411,7 @@ function viewCampaign() {
   d.security_tests = d.security_tests || [];
   const list = (v) => v.split(/[\s,]+/).filter(Boolean);
   const SIMS = [
-    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up numbers of the kinds ticked below to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each kind goes up on its own as a text file, JSON and a web form, then together, so the results show which DLP rule caught what. Every number has its plain-word label beside it. Never reads a file from this computer.',
+    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up numbers of the kinds ticked below to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each kind goes up on its own by each method ticked below, then together, so the results show which DLP rule caught what and how it was sent. Every number has its plain-word label beside it. Never reads a file from this computer.',
       targets: 'dlptest.com, or your own URL', opts: [['count', 'Uploads', 'number', 'all']], data: true },
     { type: 'eicar', name: 'Anti-malware test file', what: 'Downloads harmless industry test files: EICAR plain and zipped, over HTTP and HTTPS, and the two AMTSO test programs. Kept in memory only, never run.',
       targets: 'Public EICAR and AMTSO test files', opts: [] },
@@ -429,24 +440,33 @@ function viewCampaign() {
       mk({ type, placeholder: ph, min: type === 'number' ? 1 : null }, (t) => t[key] || '', (t, v) => { t[key] = type === 'number' ? Number(v) || 0 : v; })));
     const expect = h('select', { 'aria-label': m.name + ' expected verdict', onchange: (e) => { const t = get(); if (t) { t.expect = e.target.value; saveDraft(); } } },
       h('option', { value: '' }, 'No expectation'), VERDICTS.map((v) => h('option', { value: v }, VMETA[v].label)));
-    // DLP only: which kinds of number to upload. No list means all of them.
-    const kindBoxes = !m.data ? [] : DLP_KINDS.map(([key, label]) => {
-      const box = h('input', { type: 'checkbox', 'aria-label': 'Upload ' + label, onchange: () => {
-        const t = get();
-        if (!t) return;
-        const picked = kindBoxes.filter((k) => k.box.checked).map((k) => k.key);
-        if (!picked.length) { box.checked = true; toast('Keep at least one kind of data ticked.', true); return; }
-        if (picked.length === DLP_KINDS.length) delete t.data; else t.data = picked;
-        saveDraft(); updateCount();
-      } });
-      return { key, box, el: h('label', { class: 'check' }, box, label) };
-    });
-    const preview = !m.data ? null : h('button', { class: 'btn small', type: 'button', onclick: () => { const t = get(); previewDLP(t && t.data); } }, 'Show what is sent');
-    const extra = !m.data ? null : h('div', { class: 'row simdata' }, kindBoxes.map((k) => k.el), preview);
+    // DLP only: which kinds of number to upload, and how. No list means all.
+    const pickers = (key, all, word) => {
+      const boxes = all.map(([k, label, tip]) => {
+        const box = h('input', { type: 'checkbox', 'aria-label': word + ' ' + label, onchange: () => {
+          const t = get();
+          if (!t) return;
+          const picked = boxes.filter((b) => b.box.checked).map((b) => b.key);
+          if (!picked.length) { box.checked = true; toast('Keep at least one ticked.', true); return; }
+          if (picked.length === all.length) delete t[key]; else t[key] = picked;
+          saveDraft(); updateCount();
+        } });
+        return { key: k, box, el: h('label', { class: 'check', title: tip || null }, box, label) };
+      });
+      boxes.sync = (t) => { for (const b of boxes) { b.box.disabled = !t; b.box.checked = !t || !t[key] || !t[key].length || t[key].includes(b.key); b.el.classList.toggle('off', !t); } };
+      return boxes;
+    };
+    const kindBoxes = m.data ? pickers('data', DLP_KINDS, 'Upload') : null;
+    const methodBoxes = m.data ? pickers('methods', DLP_METHODS, 'Send as') : null;
+    const preview = !m.data ? null : h('button', { class: 'btn small', type: 'button', onclick: () => previewDLP(get()) }, 'Show what is sent');
+    const extra = !m.data ? null : h('div', { class: 'simdata' },
+      h('div', { class: 'row' }, h('span', { class: 'dim simlabel' }, 'Data'), kindBoxes.map((k) => k.el)),
+      h('div', { class: 'row' }, h('span', { class: 'dim simlabel' }, 'Sent as'), methodBoxes.map((k) => k.el)),
+      h('div', { class: 'row' }, preview));
     function sync() {
       const t = get();
       on.checked = !!t;
-      for (const k of kindBoxes) { k.box.disabled = !t; k.box.checked = !t || !t.data || !t.data.length || t.data.includes(k.key); k.el.classList.toggle('off', !t); }
+      if (kindBoxes) { kindBoxes.sync(t); methodBoxes.sync(t); }
       for (const i of inputs) { i.el.disabled = !t; i.el.value = t ? i.read(t) : ''; }
       expect.disabled = !t;
       expect.value = (t && t.expect) || '';

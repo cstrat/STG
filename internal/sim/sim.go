@@ -66,7 +66,10 @@ type Test struct {
 	Count   int      `yaml:"count,omitempty" json:"count,omitempty"`
 	// Data: for dlp, which kinds of number to upload (card, tfn, medicare).
 	// Empty means all of them.
-	Data     []string       `yaml:"data,omitempty" json:"data,omitempty"`
+	Data []string `yaml:"data,omitempty" json:"data,omitempty"`
+	// Methods: for dlp, how each kind is uploaded (file, json, form,
+	// multipart). Empty means all of them.
+	Methods  []string       `yaml:"methods,omitempty" json:"methods,omitempty"`
 	Interval model.Duration `yaml:"interval,omitempty" json:"interval,omitempty"` // beacon: gap between check-ins
 }
 
@@ -281,27 +284,57 @@ func kindsFor(keys []string) ([]DataKind, error) {
 	return out, nil
 }
 
-// dlpVariants are the uploads of one DLP test. Each kind of number first
-// goes up on its own in three common shapes, so a result can be tied to one
-// DLP rule; then, if more than one kind is chosen, they go up together as a
-// customer export.
+// DLPMethods are the ways a DLP test can upload a kind of number, by the
+// name a campaign uses for each.
+var DLPMethods = []string{"file", "json", "form", "multipart"}
+
+// methodsFor resolves the method names a campaign gives. No names means
+// every method.
+func methodsFor(keys []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(keys) == 0 {
+		keys = DLPMethods
+	}
+	for _, key := range keys {
+		key = strings.ToLower(strings.TrimSpace(key))
+		ok := false
+		for _, m := range DLPMethods {
+			ok = ok || m == key
+		}
+		if !ok {
+			return nil, fmt.Errorf("dlp: unknown method %q (use file, json, form or multipart)", key)
+		}
+		out[key] = true
+	}
+	return out, nil
+}
+
+// dlpVariants are the uploads of one DLP test. Each kind of number goes up
+// on its own by each chosen method, so a result can be tied to one DLP rule
+// and one way of sending; then, if more than one kind is chosen, the kinds
+// go up together as a customer export (as a file and as JSON).
 //
-// Every value has its plain-word label right beside it, in text that
-// reaches the DLP engine unencoded. Shapes that were seen to slip past
-// keyword-based rules are deliberately not sent: code-style field names
-// (tax_file_number), and URL-encoded forms, where the spaces in a label
-// become "+".
-func dlpVariants(kinds []DataKind) []dlpVariant {
+// Every value has its plain-word label right beside it: code-style field
+// names such as tax_file_number were seen to pass DLP rules that need a
+// keyword next to the number, so they are not used.
+//
+// The methods are a text file upload, a JSON request body, and the two kinds
+// of web form a browser can send: URL-encoded (spaces become "+") and
+// multipart with no file in it. A DLP product may treat form fields as
+// message content and inspect them under different rules from files.
+func dlpVariants(kinds []DataKind, methods map[string]bool) []dlpVariant {
 	var vs []dlpVariant
-	add := func(what, shape string, ks []DataKind, build func(g *Gen) (string, []byte)) {
-		vs = append(vs, dlpVariant{what + ", " + shape, shape, ks, build})
+	add := func(method, what, shape string, ks []DataKind, build func(g *Gen) (string, []byte)) {
+		if methods[method] {
+			vs = append(vs, dlpVariant{what + ", " + shape, shape, ks, build})
+		}
 	}
 	for _, k := range kinds {
 		one := []DataKind{k}
-		add(k.Name, "text file upload", one, func(g *Gen) (string, []byte) {
+		add("file", k.Name, "text file upload", one, func(g *Gen) (string, []byte) {
 			return multipartFile("customers.txt", g.Text(k, 10))
 		})
-		add(k.Name, "JSON", one, func(g *Gen) (string, []byte) {
+		add("json", k.Name, "JSON", one, func(g *Gen) (string, []byte) {
 			var rows []map[string]string
 			for _, v := range g.Values(k, 10) {
 				rows = append(rows, map[string]string{"Name": g.Record().Name, k.Label: v})
@@ -309,9 +342,13 @@ func dlpVariants(kinds []DataKind) []dlpVariant {
 			b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
 			return "application/json", b
 		})
-		add(k.Name, "web form", one, func(g *Gen) (string, []byte) {
-			// A multipart form, as a browser sends for a form that can also
-			// take a file: field names and values travel as plain text.
+		add("form", k.Name, "web form (URL-encoded)", one, func(g *Gen) (string, []byte) {
+			// Unspaced first: this encoding turns each space into "+".
+			vals := g.Values(k, 3)
+			v := url.Values{"Name": {g.Record().Name}, k.Label: {vals[1]}, k.Label + " (confirm)": {vals[0]}, "Note": {Notice}}
+			return "application/x-www-form-urlencoded", []byte(v.Encode())
+		})
+		add("multipart", k.Name, "web form (multipart)", one, func(g *Gen) (string, []byte) {
 			vals := g.Values(k, 2)
 			var b bytes.Buffer
 			w := multipart.NewWriter(&b)
@@ -325,10 +362,10 @@ func dlpVariants(kinds []DataKind) []dlpVariant {
 	}
 	if len(kinds) > 1 {
 		what := []string{"", "", "both together", "all three together"}[len(kinds)]
-		add(what, "text file upload", kinds, func(g *Gen) (string, []byte) {
+		add("file", what, "text file upload", kinds, func(g *Gen) (string, []byte) {
 			return multipartFile("customer-export.txt", Export(g.Records(40), kinds))
 		})
-		add(what, "JSON", kinds, func(g *Gen) (string, []byte) {
+		add("json", what, "JSON", kinds, func(g *Gen) (string, []byte) {
 			return "application/json", JSON(g.Records(25), kinds)
 		})
 	}
@@ -343,13 +380,17 @@ type Sample struct {
 
 // DLPPreview builds an example of every upload a DLP test with these data
 // types makes. The numbers differ on every run; the shapes do not.
-func DLPPreview(keys []string) ([]Sample, error) {
-	kinds, err := kindsFor(keys)
+func DLPPreview(dataKeys, methodKeys []string) ([]Sample, error) {
+	kinds, err := kindsFor(dataKeys)
 	if err != nil {
 		return nil, err
 	}
-	var out []Sample
-	for _, v := range dlpVariants(kinds) {
+	methods, err := methodsFor(methodKeys)
+	if err != nil {
+		return nil, err
+	}
+	out := []Sample{}
+	for _, v := range dlpVariants(kinds, methods) {
 		out = append(out, Sample{v.name, v.sent(NewGen(mrand.Uint64()))})
 	}
 	return out, nil
@@ -383,7 +424,11 @@ func planDLP(t Test, env Env) ([]Step, error) {
 	if err != nil {
 		return nil, err
 	}
-	variants := dlpVariants(kinds)
+	methods, err := methodsFor(t.Methods)
+	if err != nil {
+		return nil, err
+	}
+	variants := dlpVariants(kinds, methods)
 	n := t.Count
 	if n <= 0 {
 		n = len(variants)

@@ -717,11 +717,13 @@ func (s *Server) getSent(w http.ResponseWriter, r *http.Request) {
 
 // previewDLP returns an example of each upload a DLP test would make.
 func (s *Server) previewDLP(w http.ResponseWriter, r *http.Request) {
-	var keys []string
-	if v := r.URL.Query().Get("data"); v != "" {
-		keys = strings.Split(v, ",")
+	list := func(name string) []string {
+		if v := r.URL.Query().Get(name); v != "" {
+			return strings.Split(v, ",")
+		}
+		return nil
 	}
-	samples, err := sim.DLPPreview(keys)
+	samples, err := sim.DLPPreview(list("data"), list("methods"))
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
