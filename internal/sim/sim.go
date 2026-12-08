@@ -282,51 +282,51 @@ func kindsFor(keys []string) ([]DataKind, error) {
 }
 
 // dlpVariants are the uploads of one DLP test. Each kind of number first
-// goes up on its own in several common shapes, so a result can be tied to one
+// goes up on its own in three common shapes, so a result can be tied to one
 // DLP rule; then, if more than one kind is chosen, they go up together as a
 // customer export.
 //
-// JSON and web forms are sent twice, with code-style field names
-// ("tax_file_number") and with plain words ("Tax File Number"). Many DLP
-// patterns only match a number when a keyword is written next to it, and the
-// code-style name often does not count as one.
+// Every value has its plain-word label right beside it, in text that
+// reaches the DLP engine unencoded. Shapes that were seen to slip past
+// keyword-based rules are deliberately not sent: code-style field names
+// (tax_file_number), and URL-encoded forms, where the spaces in a label
+// become "+".
 func dlpVariants(kinds []DataKind) []dlpVariant {
 	var vs []dlpVariant
 	add := func(what, shape string, ks []DataKind, build func(g *Gen) (string, []byte)) {
 		vs = append(vs, dlpVariant{what + ", " + shape, shape, ks, build})
 	}
 	for _, k := range kinds {
-		jsonDoc := func(field string) func(g *Gen) (string, []byte) {
-			return func(g *Gen) (string, []byte) {
-				var rows []map[string]string
-				for _, v := range g.Values(k, 10) {
-					rows = append(rows, map[string]string{"name": g.Record().Name, field: v})
-				}
-				b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
-				return "application/json", b
-			}
-		}
-		form := func(field, alt string) func(g *Gen) (string, []byte) {
-			return func(g *Gen) (string, []byte) {
-				// Unspaced first: a form encodes each space as "+".
-				vals := g.Values(k, 3)
-				v := url.Values{"name": {g.Record().Name}, field: {vals[1]}, alt: {vals[0]}, "note": {Notice}}
-				return "application/x-www-form-urlencoded", []byte(v.Encode())
-			}
-		}
 		one := []DataKind{k}
 		add(k.Name, "text file upload", one, func(g *Gen) (string, []byte) {
 			return multipartFile("customers.txt", g.Text(k, 10))
 		})
-		add(k.Name, "JSON with code-style field names", one, jsonDoc(k.ID))
-		add(k.Name, "web form with code-style field names", one, form(k.ID, k.ID+"_alt"))
-		add(k.Name, "JSON with plain-word field names", one, jsonDoc(k.Title))
-		add(k.Name, "web form with plain-word field names", one, form(k.Title, k.Title+" (alternate)"))
+		add(k.Name, "JSON", one, func(g *Gen) (string, []byte) {
+			var rows []map[string]string
+			for _, v := range g.Values(k, 10) {
+				rows = append(rows, map[string]string{"Name": g.Record().Name, k.Label: v})
+			}
+			b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
+			return "application/json", b
+		})
+		add(k.Name, "web form", one, func(g *Gen) (string, []byte) {
+			// A multipart form, as a browser sends for a form that can also
+			// take a file: field names and values travel as plain text.
+			vals := g.Values(k, 2)
+			var b bytes.Buffer
+			w := multipart.NewWriter(&b)
+			w.WriteField("Name", g.Record().Name)
+			w.WriteField(k.Label, vals[0])
+			w.WriteField(k.Label+" (confirm)", vals[1])
+			w.WriteField("Note", Notice)
+			w.Close()
+			return w.FormDataContentType(), b.Bytes()
+		})
 	}
 	if len(kinds) > 1 {
 		what := []string{"", "", "both together", "all three together"}[len(kinds)]
-		add(what, "CSV file upload", kinds, func(g *Gen) (string, []byte) {
-			return multipartFile("customer-export.csv", CSV(g.Records(50), kinds))
+		add(what, "text file upload", kinds, func(g *Gen) (string, []byte) {
+			return multipartFile("customer-export.txt", Export(g.Records(40), kinds))
 		})
 		add(what, "JSON", kinds, func(g *Gen) (string, []byte) {
 			return "application/json", JSON(g.Records(25), kinds)

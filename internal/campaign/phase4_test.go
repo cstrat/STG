@@ -130,13 +130,13 @@ func TestSecuritySimulations(t *testing.T) {
 	if got := verdicts("sim-dlp"); got != "allowed,allowed,allowed,allowed,blocked" {
 		t.Errorf("dlp verdicts: %s (%s)", got, by["sim-dlp"][len(by["sim-dlp"])-1].Error)
 	}
-	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), `"Credit Card Number": "`) {
+	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), "Tax File Number (TFN): ") {
 		t.Errorf("sink saw %d uploads", uploads.Load())
 	}
 	// What each upload contained is kept, and can be read back.
 	first := by["sim-dlp"][0]
 	if sent, err := f.st.Sent(first.ID); err != nil || sent == nil || !first.HasSent ||
-		!strings.Contains(sent.Body, "Credit card number: ") || len(sent.Data) != 1 || sent.Data[0] != "card" {
+		!strings.Contains(sent.Body, "Credit Card Number: ") || len(sent.Data) != 1 || sent.Data[0] != "card" {
 		t.Errorf("stored upload for the first DLP result: %+v, %v (has_sent %v)", sent, err, first.HasSent)
 	}
 	if sent, _ := f.st.Sent(by["sim-eicar"][0].ID); sent != nil {

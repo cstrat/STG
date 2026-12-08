@@ -73,9 +73,8 @@ const DLP_KINDS = [
     'Invented 10-digit numbers with a valid Medicare check digit, written spaced and unspaced. They belong to nobody.'],
 ];
 const SHAPE_NOTES = [
-  ['code-style', 'The field names are written the way software writes them, for example tax_file_number. A DLP rule that needs a keyword beside the number often misses these.'],
-  ['plain-word', 'The field names are written in plain words, for example Tax File Number. This is the wording that keyword-based DLP rules look for.'],
-  ['web form', 'Sent the way a browser submits a form: each space becomes "+" and punctuation is percent-encoded.'],
+  ['', 'Every number has its label in plain words right beside it (for example "Tax File Number (TFN)"), because DLP rules for these numbers usually only match when such a keyword is next to the number.'],
+  ['web form', 'Sent as a multipart web form, so field names and values travel as plain text. The lines starting with "--" separate the fields.'],
   ['file upload', 'Sent as a file attachment in a multipart form, the way a browser uploads a file. The lines starting with "--" separate the parts.'],
 ];
 const fmtSize = (n) => (n < 1024 ? n + ' bytes' : (n / 1024).toFixed(1) + ' KB');
@@ -401,7 +400,7 @@ function viewCampaign() {
   d.security_tests = d.security_tests || [];
   const list = (v) => v.split(/[\s,]+/).filter(Boolean);
   const SIMS = [
-    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up numbers of the kinds ticked below to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each kind goes up on its own as a text file, JSON and a web form, then together, so the results show which DLP rule caught what. Never reads a file from this computer.',
+    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up numbers of the kinds ticked below to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each kind goes up on its own as a text file, JSON and a web form, then together, so the results show which DLP rule caught what. Every number has its plain-word label beside it. Never reads a file from this computer.',
       targets: 'dlptest.com, or your own URL', opts: [['count', 'Uploads', 'number', 'all']], data: true },
     { type: 'eicar', name: 'Anti-malware test file', what: 'Downloads harmless industry test files: EICAR plain and zipped, over HTTP and HTTPS, and the two AMTSO test programs. Kept in memory only, never run.',
       targets: 'Public EICAR and AMTSO test files', opts: [] },

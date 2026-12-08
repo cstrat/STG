@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-	"strconv"
 	"strings"
 )
 
@@ -210,24 +209,15 @@ func (r Record) field(k DataKind) string {
 	return r.Medicare
 }
 
-// CSV renders records as a spreadsheet-style export holding the given kinds
-// of number. A text column sits between every two number columns: side by
-// side ("...782,2123 45670 1") a DLP pattern can read neighbouring numbers
-// as one long digit string and match neither.
-func CSV(recs []Record, kinds []DataKind) []byte {
+// Export renders records as a plain document holding the given kinds of
+// number, each value on its own line with its label beside it.
+func Export(recs []Record, kinds []DataKind) []byte {
 	var b bytes.Buffer
-	b.WriteString("# " + Notice + "\n")
-	b.WriteString("Name")
-	spacers := []string{"Email", "Address", "Status"}
-	for i, k := range kinds {
-		b.WriteString("," + k.Title + "," + spacers[i%len(spacers)])
-	}
-	b.WriteString("\n")
+	b.WriteString(Notice + "\n\n")
 	for _, r := range recs {
-		b.WriteString(r.Name)
-		text := []string{r.Email, strconv.Quote(r.Address), "active"}
-		for i, k := range kinds {
-			b.WriteString("," + r.field(k) + "," + text[i%len(text)])
+		fmt.Fprintf(&b, "Customer: %s\nEmail: %s\n", r.Name, r.Email)
+		for _, k := range kinds {
+			fmt.Fprintf(&b, "%s: %s\n", k.Label, r.field(k))
 		}
 		b.WriteString("\n")
 	}
@@ -235,13 +225,13 @@ func CSV(recs []Record, kinds []DataKind) []byte {
 }
 
 // JSON renders records as an API-style payload holding the given kinds of
-// number.
+// number, under plain-word field names.
 func JSON(recs []Record, kinds []DataKind) []byte {
 	rows := make([]map[string]string, len(recs))
 	for i, r := range recs {
-		rows[i] = map[string]string{"name": r.Name, "email": r.Email, "address": r.Address}
+		rows[i] = map[string]string{"Name": r.Name, "Email": r.Email}
 		for _, k := range kinds {
-			rows[i][k.ID] = r.field(k)
+			rows[i][k.Label] = r.field(k)
 		}
 	}
 	b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
@@ -250,20 +240,21 @@ func JSON(recs []Record, kinds []DataKind) []byte {
 
 // DataKind is one type of sensitive-looking number a DLP rule looks for.
 type DataKind struct {
-	Key   string // how a campaign names it: card, tfn, medicare
-	ID    string // code-style form and JSON field name
-	Title string // the same field name in plain words
-	Name  string // shown in results
-	Label string // written next to each value, as a real document would
+	Key  string // how a campaign names it: card, tfn, medicare
+	Name string // shown in results
+	// Label is written beside every value, in plain words. DLP rules for
+	// these numbers usually only match when such a keyword is next to the
+	// number; code-style names like tax_file_number were seen not to count.
+	Label string
 	value func(g *Gen) string
 }
 
 // DataKinds are sent one at a time as well as together, so the results show
 // which DLP rule caught what.
 var DataKinds = []DataKind{
-	{"card", "credit_card_number", "Credit Card Number", "credit card numbers", "Credit card number", (*Gen).CreditCard},
-	{"tfn", "tax_file_number", "Tax File Number", "Australian tax file numbers", "Tax file number (TFN)", (*Gen).TFN},
-	{"medicare", "medicare_number", "Medicare Number", "Australian Medicare numbers", "Medicare card number", (*Gen).Medicare},
+	{"card", "credit card numbers", "Credit Card Number", (*Gen).CreditCard},
+	{"tfn", "Australian tax file numbers", "Tax File Number (TFN)", (*Gen).TFN},
+	{"medicare", "Australian Medicare numbers", "Medicare Card Number", (*Gen).Medicare},
 }
 
 // group writes card digits in the usual blocks of four (4-6-5 for 15 digits).
@@ -286,7 +277,7 @@ func (g *Gen) Values(k DataKind, n int) []string {
 		v := k.value(g)
 		plain := strings.ReplaceAll(v, " ", "")
 		switch {
-		case k.ID == "credit_card_number":
+		case k.Key == "card":
 			out[i] = []string{group(plain, " "), plain, group(plain, "-")}[i%3]
 		case i%2 == 1:
 			out[i] = plain
