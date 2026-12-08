@@ -12,8 +12,15 @@ already on the machine; it never downloads a browser.
 
 ## Quick start
 
-1. Download the archive for your platform and unpack it.
-2. Run `stg` (`stg.exe` on Windows).
+1. Download the file for your platform from the
+   [releases page](https://github.com/cstrat/STG/releases):
+   - **Ubuntu or Debian:** the `.deb` (`arm64` or `amd64`). Install it with
+     `sudo apt install ./stg_<version>_linux_<arch>.deb`.
+   - **Windows:** the `.zip`, which holds `stg.exe`.
+   - **macOS, or any other Linux:** the `.tar.gz`. An `.rpm` is also provided.
+2. Run `stg` (`stg.exe` on Windows). With the `.deb` or `.rpm` installed, STG
+   is also in the applications menu; it opens in a terminal window, and
+   closing that window stops it.
 3. The UI opens in your browser at <http://stg.localhost:7840/>.
 4. On the **Campaign** tab pick a mode and categories, then **Start campaign**.
 5. Watch the **Live** tab. When it finishes, open the report from **History**.

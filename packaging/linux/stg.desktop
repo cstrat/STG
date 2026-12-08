@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=STG
+GenericName=SASE Traffic Generator
+Comment=Generate web traffic to test or demo a SASE client
+Exec=stg
+Icon=stg
+Terminal=true
+Categories=Network;
+Keywords=SASE;FortiSASE;traffic;web filter;
