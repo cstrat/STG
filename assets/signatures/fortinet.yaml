@@ -49,6 +49,21 @@ rules:
       vendor_user: { table_label: "Username" }
       vendor_group: { table_label: "Group Name" }
 
+  - id: forti-dlp-block
+    description: Data loss prevention block page for an upload or download
+    verdict: blocked
+    block_method: dlp
+    confidence: high
+    priority: 84
+    match:
+      all:
+        - title: "Attention"
+        - body_contains: "has been blocked because it appears to contain data loss"
+    extract:
+      vendor_url: { table_label: "URL" }
+      vendor_user: { table_label: "Username" }
+      vendor_group: { table_label: "Group Name" }
+
   - id: forti-webfilter-block
     description: Web filter block page (no Proceed control)
     verdict: blocked

@@ -73,6 +73,7 @@ func TestFortinetCaptures(t *testing.T) {
 		{"dnsfilter_block", model.Blocked, model.MethodDNSFilter, "forti-dnsfilter-block", "", "", false},
 		{"dnsfilter_block_http", model.Blocked, model.MethodDNSFilter, "forti-dnsfilter-block", "", "", false},
 		{"antivirus_block", model.Blocked, "antivirus", "forti-antivirus-block", "", "https://secure.eicar.org/eicar.com.txt", false},
+		{"dlp_block", model.Blocked, "dlp", "forti-dlp-block", "", "https://kuick.io/742h8w", false},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -133,7 +134,7 @@ func TestProceedControlIsTheDiscriminator(t *testing.T) {
 
 func TestNoDefaultRuleDependsOnStatus(t *testing.T) {
 	e := engine(t, verdict.Options{})
-	for _, name := range []string{"webfilter_block", "webfilter_warn", "dnsfilter_block", "antivirus_block"} {
+	for _, name := range []string{"webfilter_block", "webfilter_warn", "dnsfilter_block", "antivirus_block", "dlp_block"} {
 		ev := capture(t, name)
 		want := e.Classify(ev, nil)
 		for _, status := range []int{200, 302, 403, 451, 503} {
