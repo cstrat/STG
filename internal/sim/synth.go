@@ -227,7 +227,8 @@ func JSON(recs []Record) []byte {
 
 // DataKind is one type of sensitive-looking number a DLP rule looks for.
 type DataKind struct {
-	ID    string // form and JSON field name
+	ID    string // code-style form and JSON field name
+	Title string // the same field name in plain words
 	Name  string // shown in results
 	Label string // written next to each value, as a real document would
 	value func(g *Gen) string
@@ -236,9 +237,9 @@ type DataKind struct {
 // DataKinds are sent one at a time as well as together, so the results show
 // which DLP rule caught what.
 var DataKinds = []DataKind{
-	{"credit_card_number", "credit card numbers", "Credit card number", (*Gen).CreditCard},
-	{"tax_file_number", "Australian tax file numbers", "Tax file number (TFN)", (*Gen).TFN},
-	{"medicare_number", "Australian Medicare numbers", "Medicare card number", (*Gen).Medicare},
+	{"credit_card_number", "Credit Card Number", "credit card numbers", "Credit card number", (*Gen).CreditCard},
+	{"tax_file_number", "Tax File Number", "Australian tax file numbers", "Tax file number (TFN)", (*Gen).TFN},
+	{"medicare_number", "Medicare Number", "Australian Medicare numbers", "Medicare card number", (*Gen).Medicare},
 }
 
 // group writes card digits in the usual blocks of four (4-6-5 for 15 digits).

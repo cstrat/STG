@@ -92,7 +92,7 @@ These are optional, off by default, and safe by design:
 
 | Simulation | What it sends | You provide |
 |---|---|---|
-| DLP upload | Invented credit card numbers (on the card schemes' test prefixes) and checksum-valid Australian tax file and Medicare numbers, posted to dlptest.com (a public DLP test site that discards uploads) over HTTPS and HTTP. Each type is sent on its own as a text file, a JSON payload and a web form, then all three together, so the results show which DLP rule caught what. STG has no code that reads your files. | Nothing |
+| DLP upload | Invented credit card numbers (on the card schemes' test prefixes) and checksum-valid Australian tax file and Medicare numbers, posted to dlptest.com (a public DLP test site that discards uploads) over HTTPS and HTTP. Each type is sent on its own as a text file, JSON and a web form, then all three together, so the results show which DLP rule caught what. JSON and forms go up twice, with code-style field names (`tax_file_number`) and plain words (`Tax File Number`): many DLP rules only match a number with a keyword beside it. STG has no code that reads your files. | Nothing |
 | Anti-malware test file | Downloads the harmless EICAR test file, plain and zipped, and the two AMTSO test programs. Held in memory, never written to disk, never run. | Nothing |
 | Port scan | Ordinary TCP connections, rate limited, with a cap on ports. | Target hosts, and a confirmation on every run |
 | Beaconing | Small regular check-ins to httpbin.org, a public echo service. | Nothing |

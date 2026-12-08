@@ -254,38 +254,51 @@ type dlpVariant struct {
 }
 
 // dlpVariants are the uploads of one DLP test. Each type of number first
-// goes up on its own in three common shapes, so a result can be tied to one
+// goes up on its own in several common shapes, so a result can be tied to one
 // DLP rule; then everything goes up together as a customer export.
+//
+// JSON and web forms are sent twice, with code-style field names
+// ("tax_file_number") and with plain words ("Tax File Number"). Many DLP
+// patterns only match a number when a keyword is written next to it, and the
+// code-style name often does not count as one.
 var dlpVariants = buildDLPVariants()
 
 func buildDLPVariants() []dlpVariant {
 	var vs []dlpVariant
 	for _, k := range DataKinds {
+		jsonDoc := func(field string) func(g *Gen) (string, []byte) {
+			return func(g *Gen) (string, []byte) {
+				var rows []map[string]string
+				for _, v := range g.Values(k, 10) {
+					rows = append(rows, map[string]string{"name": g.Record().Name, field: v})
+				}
+				b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
+				return "application/json", b
+			}
+		}
+		form := func(field, alt string) func(g *Gen) (string, []byte) {
+			return func(g *Gen) (string, []byte) {
+				// Unspaced first: a form encodes each space as "+".
+				vals := g.Values(k, 3)
+				v := url.Values{"name": {g.Record().Name}, field: {vals[1]}, alt: {vals[0]}, "note": {Notice}}
+				return "application/x-www-form-urlencoded", []byte(v.Encode())
+			}
+		}
 		vs = append(vs,
 			dlpVariant{k.Name + ", text file upload", func(g *Gen) (string, []byte) {
 				return multipartFile("customers.txt", g.Text(k, 10))
 			}},
-			dlpVariant{k.Name + ", JSON API payload", func(g *Gen) (string, []byte) {
-				var rows []map[string]string
-				for _, v := range g.Values(k, 10) {
-					rows = append(rows, map[string]string{"name": g.Record().Name, k.ID: v})
-				}
-				b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
-				return "application/json", b
-			}},
-			dlpVariant{k.Name + ", web form", func(g *Gen) (string, []byte) {
-				// Unspaced first: a form encodes each space as "+".
-				vals := g.Values(k, 3)
-				v := url.Values{"name": {g.Record().Name}, k.ID: {vals[1]}, k.ID + "_alt": {vals[0]}, "note": {Notice}}
-				return "application/x-www-form-urlencoded", []byte(v.Encode())
-			}},
+			dlpVariant{k.Name + ", JSON with code-style field names", jsonDoc(k.ID)},
+			dlpVariant{k.Name + ", web form with code-style field names", form(k.ID, k.ID+"_alt")},
+			dlpVariant{k.Name + ", JSON with plain-word field names", jsonDoc(k.Title)},
+			dlpVariant{k.Name + ", web form with plain-word field names", form(k.Title, k.Title+" (alternate)")},
 		)
 	}
 	return append(vs,
 		dlpVariant{"all three together, CSV file upload", func(g *Gen) (string, []byte) {
 			return multipartFile("customer-export.csv", CSV(g.Records(50)))
 		}},
-		dlpVariant{"all three together, JSON API payload", func(g *Gen) (string, []byte) {
+		dlpVariant{"all three together, JSON", func(g *Gen) (string, []byte) {
 			return "application/json", JSON(g.Records(25))
 		}},
 	)

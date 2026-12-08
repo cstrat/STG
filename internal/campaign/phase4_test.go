@@ -130,7 +130,7 @@ func TestSecuritySimulations(t *testing.T) {
 	if got := verdicts("sim-dlp"); got != "allowed,allowed,allowed,allowed,blocked" {
 		t.Errorf("dlp verdicts: %s (%s)", got, by["sim-dlp"][len(by["sim-dlp"])-1].Error)
 	}
-	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), "Tax file number (TFN): ") {
+	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), `"Credit Card Number": "`) {
 		t.Errorf("sink saw %d uploads", uploads.Load())
 	}
 	if p := by["sim-dlp"][0].Pass; p == nil || *p {

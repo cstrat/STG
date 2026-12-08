@@ -191,7 +191,7 @@ func TestDLPVariants(t *testing.T) {
 			t.Errorf("%s text document:\n%s", k.ID, doc)
 		}
 	}
-	if n := len(dlpVariants); n != 3*len(DataKinds)+2 {
+	if n := len(dlpVariants); n != 5*len(DataKinds)+2 {
 		t.Errorf("%d variants", n)
 	}
 	for _, v := range dlpVariants {
