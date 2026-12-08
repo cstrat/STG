@@ -165,7 +165,7 @@ func TestPlanSafetyRules(t *testing.T) {
 // Every DLP upload carries valid numbers of the type it is named for, and
 // the per-type uploads carry no other type.
 func TestDLPVariants(t *testing.T) {
-	valid := map[string]func(string) bool{"card": LuhnValid, "tfn": TFNValid, "medicare": MedicareValid}
+	valid := map[string]func(string) bool{"card": LuhnValid, "tfn": TFNValid, "medicare": MedicareValid, "passport": PassportValid}
 	g := NewGen(7)
 	for _, k := range DataKinds {
 		vals := g.Values(k, 6)
@@ -175,6 +175,9 @@ func TestDLPVariants(t *testing.T) {
 				t.Errorf("%s: %q is not valid", k.Key, v)
 			}
 			forms[strings.ContainsAny(v, " -")] = true
+		}
+		if k.Key == "passport" {
+			forms[true] = true // a passport number is written one way
 		}
 		if len(forms) != 2 {
 			t.Errorf("%s: want both separated and unseparated forms, got %v", k.Key, vals)
@@ -188,8 +191,8 @@ func TestDLPVariants(t *testing.T) {
 		t.Error("the tax file number label must carry the keyword TFN")
 	}
 
-	number := regexp.MustCompile(`\d[\d -]{7,18}\d`)
-	for _, keys := range [][]string{nil, {"tfn"}, {"medicare", "card"}} {
+	number := regexp.MustCompile(`\b[A-Z]{1,2}\d{7}\b|\d[\d -]{7,18}\d`)
+	for _, keys := range [][]string{nil, {"tfn"}, {"medicare", "card"}, {"passport"}, {"passport", "tfn", "card"}} {
 		kinds, err := kindsFor(keys)
 		if err != nil {
 			t.Fatalf("kindsFor(%v): %v", keys, err)
@@ -271,7 +274,7 @@ func TestDLPVariants(t *testing.T) {
 			}
 		}
 	}
-	if _, err := kindsFor([]string{"passport"}); err == nil {
+	if _, err := kindsFor([]string{"licence"}); err == nil {
 		t.Error("unknown data type accepted")
 	}
 	if _, err := methodsFor([]string{"ftp"}); err == nil {

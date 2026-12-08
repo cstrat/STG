@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"strings"
 )
 
@@ -163,6 +164,23 @@ var (
 	suburbs    = []string{"Sydney NSW 2000", "Melbourne VIC 3000", "Brisbane QLD 4000", "Perth WA 6000", "Adelaide SA 5000", "Hobart TAS 7000"}
 )
 
+// Australian passport numbers are one or two letters and seven digits.
+var passportPrefixes = []string{"N", "E", "D", "F", "A", "C", "U", "X", "PA", "PB", "PC", "PD", "PE", "PF"}
+
+var passportRe = regexp.MustCompile(`^[A-Z]{1,2}[0-9]{7}$`)
+
+// PassportValid reports whether s has the form of an Australian passport
+// number.
+func PassportValid(s string) bool { return passportRe.MatchString(s) }
+
+// Passport returns a random number in Australian passport format. The
+// format has no check digit and no range reserved for testing, so unlike the
+// other kinds a value cannot be shown to be unissued; it is random and is
+// only ever sent beside an invented name.
+func (g *Gen) Passport() string {
+	return passportPrefixes[g.r.IntN(len(passportPrefixes))] + str(g.digits(7))
+}
+
 // Record is one invented person.
 type Record struct {
 	Name       string `json:"name"`
@@ -171,6 +189,7 @@ type Record struct {
 	CreditCard string `json:"credit_card"`
 	TFN        string `json:"tax_file_number"`
 	Medicare   string `json:"medicare_number"`
+	Passport   string `json:"passport_number"`
 }
 
 // Record invents one person. Email addresses use the reserved example.com.
@@ -183,6 +202,7 @@ func (g *Gen) Record() Record {
 		CreditCard: g.CreditCard(),
 		TFN:        g.TFN(),
 		Medicare:   g.Medicare(),
+		Passport:   g.Passport(),
 	}
 }
 
@@ -205,6 +225,8 @@ func (r Record) field(k DataKind) string {
 		return r.CreditCard
 	case "tfn":
 		return r.TFN
+	case "passport":
+		return r.Passport
 	}
 	return r.Medicare
 }
@@ -240,21 +262,26 @@ func JSON(recs []Record, kinds []DataKind) []byte {
 
 // DataKind is one type of sensitive-looking number a DLP rule looks for.
 type DataKind struct {
-	Key  string // how a campaign names it: card, tfn, medicare
+	Key  string // how a campaign names it: card, tfn, medicare, passport
 	Name string // shown in results
 	// Label is written beside every value, in plain words. DLP rules for
 	// these numbers usually only match when such a keyword is next to the
 	// number; code-style names like tax_file_number were seen not to count.
 	Label string
+	// Short is a one-word label, used as well in URL-encoded forms: there
+	// the spaces of Label become "+", which was seen to stop a keyword rule
+	// from recognising it.
+	Short string
 	value func(g *Gen) string
 }
 
 // DataKinds are sent one at a time as well as together, so the results show
 // which DLP rule caught what.
 var DataKinds = []DataKind{
-	{"card", "credit card numbers", "Credit Card Number", (*Gen).CreditCard},
-	{"tfn", "Australian tax file numbers", "Tax File Number (TFN)", (*Gen).TFN},
-	{"medicare", "Australian Medicare numbers", "Medicare Card Number", (*Gen).Medicare},
+	{"card", "credit card numbers", "Credit Card Number", "CreditCard", (*Gen).CreditCard},
+	{"tfn", "Australian tax file numbers", "Tax File Number (TFN)", "TFN", (*Gen).TFN},
+	{"medicare", "Australian Medicare numbers", "Medicare Card Number", "Medicare", (*Gen).Medicare},
+	{"passport", "Australian passport numbers", "Australian Passport Number", "Passport", (*Gen).Passport},
 }
 
 // group writes card digits in the usual blocks of four (4-6-5 for 15 digits).

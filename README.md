@@ -92,7 +92,7 @@ These are optional, off by default, and safe by design:
 
 | Simulation | What it sends | You provide |
 |---|---|---|
-| DLP upload | Invented credit card numbers (on the card schemes' test prefixes) and checksum-valid Australian tax file and Medicare numbers, posted to dlptest.com (a public DLP test site that discards uploads) over HTTPS and HTTP. Each type is sent on its own as a text file, JSON and two kinds of web form (you choose which), then together, so the results show which DLP rule caught what. Every number has a plain-word label beside it (such as `Tax File Number (TFN)`), because DLP rules for these numbers usually need that keyword to match. STG has no code that reads your files. | Nothing |
+| DLP upload | Invented credit card numbers (on the card schemes' test prefixes) and checksum-valid Australian tax file and Medicare numbers, and random numbers in Australian passport format, posted to dlptest.com (a public DLP test site that discards uploads) over HTTPS and HTTP. Each type is sent on its own as a text file, JSON and two kinds of web form (you choose which), then together, so the results show which DLP rule caught what. Every number has a plain-word label beside it (such as `Tax File Number (TFN)`), because DLP rules for these numbers usually need that keyword to match. STG has no code that reads your files. | Nothing |
 | Anti-malware test file | Downloads the harmless EICAR test file, plain and zipped, and the two AMTSO test programs. Held in memory, never written to disk, never run. | Nothing |
 | Port scan | Ordinary TCP connections, rate limited, with a cap on ports. | Target hosts, and a confirmation on every run |
 | Beaconing | Small regular check-ins to httpbin.org, a public echo service. | Nothing |
@@ -103,13 +103,13 @@ To send the DLP uploads and beacons to a server of your own instead, set
 scan hosts you are authorised to test.
 
 In the DLP test, tick which kinds of number to upload (credit cards, tax file
-numbers, Medicare numbers) and how to send them: as a text file, as JSON, as
+numbers, Medicare numbers, Australian passports) and how to send them: as a text file, as JSON, as
 an ordinary web form, or as a multipart form. Each kind goes up once by each
 method, so the results show which rule caught what and by which route.
 **Show what is sent** opens examples of every upload before you run it, and
 each DLP result in the Live log and the report has a link that shows exactly
 what that upload contained. In a campaign file the choices are
-`data: [card, tfn, medicare]` and `methods: [file, json, form, multipart]`.
+`data: [card, tfn, medicare, passport]` and `methods: [file, json, form, multipart]`.
 
 A DLP product may treat web form fields as message content and files as
 files, with separate rules for each. In FortiSASE a DLP rule has a Type of

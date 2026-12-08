@@ -64,7 +64,7 @@ type Test struct {
 	Targets []string `yaml:"targets,omitempty" json:"targets,omitempty"`
 	Ports   string   `yaml:"ports,omitempty" json:"ports,omitempty"` // portscan: "22,80,443,8000-8010"
 	Count   int      `yaml:"count,omitempty" json:"count,omitempty"`
-	// Data: for dlp, which kinds of number to upload (card, tfn, medicare).
+	// Data: for dlp, which kinds of number to upload (card, tfn, medicare, passport).
 	// Empty means all of them.
 	Data []string `yaml:"data,omitempty" json:"data,omitempty"`
 	// Methods: for dlp, how each kind is uploaded (file, json, form,
@@ -261,7 +261,7 @@ type dlpVariant struct {
 	build func(g *Gen) (contentType string, body []byte)
 }
 
-// kindsFor resolves the names a campaign gives (card, tfn, medicare) in the
+// kindsFor resolves the names a campaign gives (card, tfn, medicare, passport) in the
 // fixed order of DataKinds. No names means every kind.
 func kindsFor(keys []string) ([]DataKind, error) {
 	if len(keys) == 0 {
@@ -279,7 +279,7 @@ func kindsFor(keys []string) ([]DataKind, error) {
 		}
 	}
 	for key := range want {
-		return nil, fmt.Errorf("dlp: unknown data type %q (use card, tfn or medicare)", key)
+		return nil, fmt.Errorf("dlp: unknown data type %q (use card, tfn, medicare or passport)", key)
 	}
 	return out, nil
 }
@@ -345,7 +345,7 @@ func dlpVariants(kinds []DataKind, methods map[string]bool) []dlpVariant {
 		add("form", k.Name, "web form (URL-encoded)", one, func(g *Gen) (string, []byte) {
 			// Unspaced first: this encoding turns each space into "+".
 			vals := g.Values(k, 3)
-			v := url.Values{"Name": {g.Record().Name}, k.Label: {vals[1]}, k.Label + " (confirm)": {vals[0]}, "Note": {Notice}}
+			v := url.Values{"Name": {g.Record().Name}, k.Short: {vals[1]}, k.Label: {vals[0]}, "Note": {Notice}}
 			return "application/x-www-form-urlencoded", []byte(v.Encode())
 		})
 		add("multipart", k.Name, "web form (multipart)", one, func(g *Gen) (string, []byte) {
@@ -361,7 +361,10 @@ func dlpVariants(kinds []DataKind, methods map[string]bool) []dlpVariant {
 		})
 	}
 	if len(kinds) > 1 {
-		what := []string{"", "", "both together", "all three together"}[len(kinds)]
+		what := "both together"
+		if len(kinds) > 2 {
+			what = fmt.Sprintf("all %d kinds together", len(kinds))
+		}
 		add("file", what, "text file upload", kinds, func(g *Gen) (string, []byte) {
 			return multipartFile("customer-export.txt", Export(g.Records(40), kinds))
 		})

@@ -71,6 +71,8 @@ const DLP_KINDS = [
     'Invented 9-digit numbers that pass the tax file number check-digit formula, written spaced and unspaced. They belong to nobody.'],
   ['medicare', 'Medicare numbers', 'Australian Medicare numbers',
     'Invented 10-digit numbers with a valid Medicare check digit, written spaced and unspaced. They belong to nobody.'],
+  ['passport', 'Passports', 'Australian passport numbers',
+    'Random numbers in Australian passport format: one or two letters and seven digits. The format has no check digit and no test range, so these are random, not provably unissued; they are only sent beside invented names.'],
 ];
 const DLP_METHODS = [
   ['file', 'Text file', 'A text file attached to a multipart form, the way a browser uploads a file.'],
@@ -80,7 +82,7 @@ const DLP_METHODS = [
 ];
 const SHAPE_NOTES = [
   ['', 'Every number has its label in plain words right beside it (for example "Tax File Number (TFN)"), because DLP rules for these numbers usually only match when such a keyword is next to the number.'],
-  ['URL-encoded', 'Sent the way a browser submits an ordinary form: each space becomes "+" and punctuation is percent-encoded, so a label reads Tax+File+Number. A DLP product may inspect this as message content, under different rules from files.'],
+  ['URL-encoded', 'Sent the way a browser submits an ordinary form: each space becomes "+" and punctuation is percent-encoded, so a label reads Tax+File+Number. Each number is sent under a one-word field name as well, such as TFN. A DLP product may inspect this as message content, under different rules from files.'],
   ['web form (multipart)', 'Sent as a multipart web form with no file in it: field names and values travel as plain text, and the lines starting with "--" separate the fields. A DLP product may inspect this as message content, under different rules from files.'],
   ['file upload', 'Sent as a file attachment in a multipart form, the way a browser uploads a file. The lines starting with "--" separate the parts.'],
 ];
