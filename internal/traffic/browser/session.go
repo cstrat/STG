@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,8 +55,12 @@ type VisitOptions struct {
 type Session struct {
 	opts    Options
 	l       *launcher.Launcher
-	browser *rod.Browser
-	cancel  context.CancelFunc
+	release func() // lets go of the OS hold that ties the browser's life to STG's
+	// Reclaimed is the launch error that was recovered from by closing a
+	// leftover browser that still held the profile; empty normally.
+	Reclaimed string
+	browser   *rod.Browser
+	cancel    context.CancelFunc
 
 	mu    sync.Mutex // guards tabs and owned; held while a tab is being created
 	tabs  []*Tab
@@ -115,34 +121,24 @@ func Start(opts Options) (*Session, error) {
 	if size == "" {
 		size = "1280,800"
 	}
-	l := launcher.New().Bin(opts.Path).UserDataDir(opts.UserDataDir).
-		Leakless(false). // no helper binary dropped on disk; Close kills the process
-		Headless(opts.Headless).
-		Set("window-size", size).
-		Set("no-first-run").Set("no-default-browser-check").
-		Set("disable-session-crashed-bubble").Set("hide-crash-restore-bubble")
-	if !opts.Headless {
-		if opts.WindowPosition != "" {
-			l = l.Set("window-position", opts.WindowPosition)
-		}
-		// Background tabs must keep loading and running timers at full speed
-		// when several tabs are in use.
-		l = l.Set("disable-background-timer-throttling").Set("disable-renderer-backgrounding").
-			Set("disable-backgrounding-occluded-windows")
+	l, wsURL, err := launch(opts, size)
+	reclaimed := ""
+	if err != nil && reclaim(opts.UserDataDir) {
+		// A browser left over from an earlier run was holding the profile.
+		reclaimed = err.Error()
+		l, wsURL, err = launch(opts, size)
 	}
-	if opts.Autoplay {
-		l = l.Set("autoplay-policy", "no-user-gesture-required")
-	} else {
-		l = l.Set("mute-audio")
-	}
-	// Certificate checking stays strict: no --ignore-certificate-errors.
-	wsURL, err := l.Launch()
 	if err != nil {
-		if strings.Contains(err.Error(), "SingletonLock") || strings.Contains(err.Error(), "ProcessSingleton") {
+		msg := err.Error()
+		switch {
+		case strings.Contains(msg, "SingletonLock") || strings.Contains(msg, "ProcessSingleton"):
 			return nil, errors.New("the STG browser profile is already in use: is another STG campaign running a browser? Stop it, or wait for it to finish")
+		case strings.Contains(msg, "Failed to get the debug url"):
+			return nil, fmt.Errorf("the browser started and then closed straight away. Another copy of it is probably still using STG's profile folder (%s): end any leftover browser processes for that folder, or choose a different folder or browser in Settings. If this computer is managed, a policy may also forbid remote debugging (%s)", opts.UserDataDir, strings.TrimSpace(msg))
 		}
 		return nil, fmt.Errorf("launch browser: %w", err)
 	}
+	release := tieToParent(l.PID())
 	// The browser object deliberately does not use the campaign context, so
 	// it can still be closed cleanly after the campaign is cancelled.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -150,9 +146,10 @@ func Start(opts Options) (*Session, error) {
 	if err := b.Connect(); err != nil {
 		cancel()
 		l.Kill()
+		release()
 		return nil, fmt.Errorf("connect to browser: %w", err)
 	}
-	s := &Session{opts: opts, l: l, browser: b, cancel: cancel, owned: map[proto.TargetTargetID]bool{}}
+	s := &Session{opts: opts, l: l, browser: b, cancel: cancel, release: release, Reclaimed: reclaimed, owned: map[proto.TargetTargetID]bool{}}
 	fail := func(err error) (*Session, error) {
 		s.Close()
 		return nil, err
@@ -313,6 +310,10 @@ func (s *Session) Close() {
 	}
 	s.cancel()
 	s.l.Kill()
+	s.release()
+	// A clean exit removes this file itself; after a forced one it would
+	// point the next start at a browser that is no longer there.
+	os.Remove(filepath.Join(s.opts.UserDataDir, portFile))
 }
 
 // Blank empties the tab (stops any media).
@@ -784,3 +785,74 @@ const jsClickControl = `(selector, text) => {
 	}
 	return false;
 }`
+
+// launch starts the browser and returns its DevTools address.
+func launch(opts Options, size string) (*launcher.Launcher, string, error) {
+	l := launcher.New().Bin(opts.Path).UserDataDir(opts.UserDataDir).
+		Leakless(false). // no helper binary dropped on disk; Close kills the process
+		Headless(opts.Headless).
+		Set("window-size", size).
+		Set("no-first-run").Set("no-default-browser-check").
+		Set("disable-session-crashed-bubble").Set("hide-crash-restore-bubble")
+	if !opts.Headless {
+		if opts.WindowPosition != "" {
+			l = l.Set("window-position", opts.WindowPosition)
+		}
+		// Background tabs must keep loading and running timers at full speed
+		// when several tabs are in use.
+		l = l.Set("disable-background-timer-throttling").Set("disable-renderer-backgrounding").
+			Set("disable-backgrounding-occluded-windows")
+	}
+	if opts.Autoplay {
+		l = l.Set("autoplay-policy", "no-user-gesture-required")
+	} else {
+		l = l.Set("mute-audio")
+	}
+	// Certificate checking stays strict: no --ignore-certificate-errors.
+	wsURL, err := l.Launch()
+	return l, wsURL, err
+}
+
+// portFile is written into the profile folder by a browser started with
+// remote debugging: the port on the first line, the DevTools path on the
+// second.
+const portFile = "DevToolsActivePort"
+
+// reclaim closes a browser that is still running on the profile from an
+// earlier STG run, for example one orphaned when STG was killed. A second
+// browser cannot use the same profile: on Windows it hands over to the first
+// and exits without a word. It reports whether a browser was closed.
+func reclaim(profile string) bool {
+	file := filepath.Join(profile, portFile)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	defer os.Remove(file)
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) < 2 {
+		return false
+	}
+	port, path := strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
+	if _, err := strconv.Atoi(port); err != nil || !strings.HasPrefix(path, "/devtools/browser/") {
+		return false
+	}
+	addr := net.JoinHostPort("127.0.0.1", port)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	old := rod.New().ControlURL("ws://" + addr + path).Context(ctx)
+	if err := old.Connect(); err != nil {
+		return false // nothing is listening: the file was stale
+	}
+	_ = proto.BrowserClose{}.Call(old)
+	// Wait for it to let go of the profile.
+	for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
+		if err != nil {
+			time.Sleep(500 * time.Millisecond) // the lock goes a moment after the port
+			return true
+		}
+		c.Close()
+	}
+	return true
+}
