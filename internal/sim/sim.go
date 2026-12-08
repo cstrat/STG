@@ -61,9 +61,12 @@ type Test struct {
 	// Targets: URLs for dlp, eicar and beacon (default: the configured sink,
 	// or for eicar the public test files); hosts for portscan (required, no
 	// default); the parent domain for dns (default: the configured one).
-	Targets  []string       `yaml:"targets,omitempty" json:"targets,omitempty"`
-	Ports    string         `yaml:"ports,omitempty" json:"ports,omitempty"` // portscan: "22,80,443,8000-8010"
-	Count    int            `yaml:"count,omitempty" json:"count,omitempty"`
+	Targets []string `yaml:"targets,omitempty" json:"targets,omitempty"`
+	Ports   string   `yaml:"ports,omitempty" json:"ports,omitempty"` // portscan: "22,80,443,8000-8010"
+	Count   int      `yaml:"count,omitempty" json:"count,omitempty"`
+	// Data: for dlp, which kinds of number to upload (card, tfn, medicare).
+	// Empty means all of them.
+	Data     []string       `yaml:"data,omitempty" json:"data,omitempty"`
 	Interval model.Duration `yaml:"interval,omitempty" json:"interval,omitempty"` // beacon: gap between check-ins
 }
 
@@ -249,23 +252,50 @@ func detail(res *model.Result, s string) {
 // ---------- DLP ----------
 
 type dlpVariant struct {
-	name  string
+	name  string // the data it carries and its shape, shown in results
+	shape string
+	kinds []DataKind
 	build func(g *Gen) (contentType string, body []byte)
 }
 
-// dlpVariants are the uploads of one DLP test. Each type of number first
+// kindsFor resolves the names a campaign gives (card, tfn, medicare) in the
+// fixed order of DataKinds. No names means every kind.
+func kindsFor(keys []string) ([]DataKind, error) {
+	if len(keys) == 0 {
+		return DataKinds, nil
+	}
+	want := map[string]bool{}
+	for _, key := range keys {
+		want[strings.ToLower(strings.TrimSpace(key))] = true
+	}
+	var out []DataKind
+	for _, k := range DataKinds {
+		if want[k.Key] {
+			out = append(out, k)
+			delete(want, k.Key)
+		}
+	}
+	for key := range want {
+		return nil, fmt.Errorf("dlp: unknown data type %q (use card, tfn or medicare)", key)
+	}
+	return out, nil
+}
+
+// dlpVariants are the uploads of one DLP test. Each kind of number first
 // goes up on its own in several common shapes, so a result can be tied to one
-// DLP rule; then everything goes up together as a customer export.
+// DLP rule; then, if more than one kind is chosen, they go up together as a
+// customer export.
 //
 // JSON and web forms are sent twice, with code-style field names
 // ("tax_file_number") and with plain words ("Tax File Number"). Many DLP
 // patterns only match a number when a keyword is written next to it, and the
 // code-style name often does not count as one.
-var dlpVariants = buildDLPVariants()
-
-func buildDLPVariants() []dlpVariant {
+func dlpVariants(kinds []DataKind) []dlpVariant {
 	var vs []dlpVariant
-	for _, k := range DataKinds {
+	add := func(what, shape string, ks []DataKind, build func(g *Gen) (string, []byte)) {
+		vs = append(vs, dlpVariant{what + ", " + shape, shape, ks, build})
+	}
+	for _, k := range kinds {
 		jsonDoc := func(field string) func(g *Gen) (string, []byte) {
 			return func(g *Gen) (string, []byte) {
 				var rows []map[string]string
@@ -284,24 +314,54 @@ func buildDLPVariants() []dlpVariant {
 				return "application/x-www-form-urlencoded", []byte(v.Encode())
 			}
 		}
-		vs = append(vs,
-			dlpVariant{k.Name + ", text file upload", func(g *Gen) (string, []byte) {
-				return multipartFile("customers.txt", g.Text(k, 10))
-			}},
-			dlpVariant{k.Name + ", JSON with code-style field names", jsonDoc(k.ID)},
-			dlpVariant{k.Name + ", web form with code-style field names", form(k.ID, k.ID+"_alt")},
-			dlpVariant{k.Name + ", JSON with plain-word field names", jsonDoc(k.Title)},
-			dlpVariant{k.Name + ", web form with plain-word field names", form(k.Title, k.Title+" (alternate)")},
-		)
+		one := []DataKind{k}
+		add(k.Name, "text file upload", one, func(g *Gen) (string, []byte) {
+			return multipartFile("customers.txt", g.Text(k, 10))
+		})
+		add(k.Name, "JSON with code-style field names", one, jsonDoc(k.ID))
+		add(k.Name, "web form with code-style field names", one, form(k.ID, k.ID+"_alt"))
+		add(k.Name, "JSON with plain-word field names", one, jsonDoc(k.Title))
+		add(k.Name, "web form with plain-word field names", one, form(k.Title, k.Title+" (alternate)"))
 	}
-	return append(vs,
-		dlpVariant{"all three together, CSV file upload", func(g *Gen) (string, []byte) {
-			return multipartFile("customer-export.csv", CSV(g.Records(50)))
-		}},
-		dlpVariant{"all three together, JSON", func(g *Gen) (string, []byte) {
-			return "application/json", JSON(g.Records(25))
-		}},
-	)
+	if len(kinds) > 1 {
+		what := []string{"", "", "both together", "all three together"}[len(kinds)]
+		add(what, "CSV file upload", kinds, func(g *Gen) (string, []byte) {
+			return multipartFile("customer-export.csv", CSV(g.Records(50), kinds))
+		})
+		add(what, "JSON", kinds, func(g *Gen) (string, []byte) {
+			return "application/json", JSON(g.Records(25), kinds)
+		})
+	}
+	return vs
+}
+
+// Sample is one upload a DLP test would make, generated for preview.
+type Sample struct {
+	Name string `json:"name"`
+	model.Sent
+}
+
+// DLPPreview builds an example of every upload a DLP test with these data
+// types makes. The numbers differ on every run; the shapes do not.
+func DLPPreview(keys []string) ([]Sample, error) {
+	kinds, err := kindsFor(keys)
+	if err != nil {
+		return nil, err
+	}
+	var out []Sample
+	for _, v := range dlpVariants(kinds) {
+		out = append(out, Sample{v.name, v.sent(NewGen(mrand.Uint64()))})
+	}
+	return out, nil
+}
+
+func (v dlpVariant) sent(g *Gen) model.Sent {
+	ct, body := v.build(g)
+	s := model.Sent{ContentType: ct, Body: string(body), Shape: v.shape}
+	for _, k := range v.kinds {
+		s.Data = append(s.Data, k.Key)
+	}
+	return s
 }
 
 func multipartFile(name string, data []byte) (string, []byte) {
@@ -319,9 +379,14 @@ func planDLP(t Test, env Env) ([]Step, error) {
 	if err != nil {
 		return nil, err
 	}
+	kinds, err := kindsFor(t.Data)
+	if err != nil {
+		return nil, err
+	}
+	variants := dlpVariants(kinds)
 	n := t.Count
 	if n <= 0 {
-		n = len(dlpVariants)
+		n = len(variants)
 	}
 	if n > 50 {
 		return nil, errors.New("dlp: count may not exceed 50")
@@ -329,11 +394,12 @@ func planDLP(t Test, env Env) ([]Step, error) {
 	var steps []Step
 	for _, target := range targets {
 		for i := 0; i < n; i++ {
-			v := dlpVariants[i%len(dlpVariants)]
+			v := variants[i%len(variants)]
 			steps = append(steps, Step{Wait: 500 * time.Millisecond, Run: func(ctx context.Context) model.Result {
-				ct, body := v.build(NewGen(mrand.Uint64()))
-				res, _ := do(ctx, env, http.MethodPost, target, ct, body)
-				detail(&res, fmt.Sprintf("uploaded synthetic %s, %d bytes", v.name, len(body)))
+				sent := v.sent(NewGen(mrand.Uint64()))
+				res, _ := do(ctx, env, http.MethodPost, target, sent.ContentType, []byte(sent.Body))
+				res.Sent = &sent
+				detail(&res, fmt.Sprintf("uploaded synthetic %s, %d bytes", v.name, len(sent.Body)))
 				return res
 			}})
 		}

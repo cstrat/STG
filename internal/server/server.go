@@ -161,6 +161,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/runs/{id}", s.getRun)
 	mux.HandleFunc("GET /api/runs/{id}/campaign", s.getRunCampaign)
 	mux.HandleFunc("GET /api/runs/{id}/export", s.exportRun)
+	mux.HandleFunc("GET /api/results/{id}/sent", s.getSent)
+	mux.HandleFunc("GET /api/sim/dlp/preview", s.previewDLP)
 	mux.HandleFunc("DELETE /api/runs/{id}", s.deleteRun)
 	mux.HandleFunc("GET /api/compare", s.compareRuns)
 	mux.HandleFunc("GET /api/screenshots/{name}", s.screenshot)
@@ -696,6 +698,35 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 	}
 	rep.Run.Campaign = ""
 	writeJSON(w, rep)
+}
+
+// getSent returns what a simulated upload contained.
+func (s *Server) getSent(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	sent, err := s.app.Store.Sent(id)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	if sent == nil {
+		fail(w, http.StatusNotFound, errors.New("nothing was kept for this result"))
+		return
+	}
+	writeJSON(w, sent)
+}
+
+// previewDLP returns an example of each upload a DLP test would make.
+func (s *Server) previewDLP(w http.ResponseWriter, r *http.Request) {
+	var keys []string
+	if v := r.URL.Query().Get("data"); v != "" {
+		keys = strings.Split(v, ",")
+	}
+	samples, err := sim.DLPPreview(keys)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, samples)
 }
 
 func (s *Server) getRunCampaign(w http.ResponseWriter, r *http.Request) {

@@ -133,6 +133,15 @@ func TestSecuritySimulations(t *testing.T) {
 	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), `"Credit Card Number": "`) {
 		t.Errorf("sink saw %d uploads", uploads.Load())
 	}
+	// What each upload contained is kept, and can be read back.
+	first := by["sim-dlp"][0]
+	if sent, err := f.st.Sent(first.ID); err != nil || sent == nil || !first.HasSent ||
+		!strings.Contains(sent.Body, "Credit card number: ") || len(sent.Data) != 1 || sent.Data[0] != "card" {
+		t.Errorf("stored upload for the first DLP result: %+v, %v (has_sent %v)", sent, err, first.HasSent)
+	}
+	if sent, _ := f.st.Sent(by["sim-eicar"][0].ID); sent != nil {
+		t.Error("a download should have no stored upload")
+	}
 	if p := by["sim-dlp"][0].Pass; p == nil || *p {
 		t.Error("an upload that got through should fail an expectation of blocked")
 	}

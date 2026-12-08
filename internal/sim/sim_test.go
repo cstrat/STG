@@ -3,6 +3,7 @@ package sim
 import (
 	"archive/zip"
 	"bytes"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,9 +22,6 @@ func TestGeneratorsProduceValidChecksums(t *testing.T) {
 		}
 		if n := g.Medicare(); !MedicareValid(n) {
 			t.Fatalf("Medicare %q fails its check digit", n)
-		}
-		if s := g.SSN(); len(s) != 11 || s[3] != '-' || s[6] != '-' {
-			t.Fatalf("SSN %q has the wrong shape", s)
 		}
 	}
 }
@@ -56,14 +54,14 @@ func TestCardsUseTestPrefixesOnly(t *testing.T) {
 }
 
 func TestSameSeedSameData(t *testing.T) {
-	a, b := CSV(NewGen(42).Records(20)), CSV(NewGen(42).Records(20))
+	a, b := CSV(NewGen(42).Records(20), DataKinds), CSV(NewGen(42).Records(20), DataKinds)
 	if !bytes.Equal(a, b) {
 		t.Error("same seed gave different data")
 	}
-	if bytes.Equal(a, CSV(NewGen(43).Records(20))) {
+	if bytes.Equal(a, CSV(NewGen(43).Records(20), DataKinds)) {
 		t.Error("different seeds gave the same data")
 	}
-	for _, doc := range [][]byte{a, JSON(NewGen(1).Records(3))} {
+	for _, doc := range [][]byte{a, JSON(NewGen(1).Records(3), DataKinds)} {
 		if !bytes.Contains(doc, []byte("SYNTHETIC TEST DATA")) {
 			t.Error("document is not labelled synthetic")
 		}
@@ -191,17 +189,67 @@ func TestDLPVariants(t *testing.T) {
 			t.Errorf("%s text document:\n%s", k.ID, doc)
 		}
 	}
-	if n := len(dlpVariants); n != 5*len(DataKinds)+2 {
+	all := dlpVariants(DataKinds)
+	if n := len(all); n != 5*len(DataKinds)+2 {
 		t.Errorf("%d variants", n)
 	}
-	for _, v := range dlpVariants {
-		ct, body := v.build(NewGen(9))
-		if ct == "" || len(body) < 100 {
-			t.Errorf("%s: content type %q, %d bytes", v.name, ct, len(body))
+	for _, v := range all {
+		sent := v.sent(NewGen(9))
+		if sent.ContentType == "" || len(sent.Body) < 100 || sent.Shape == "" || len(sent.Data) == 0 {
+			t.Errorf("%s: %+v", v.name, sent)
 		}
 	}
+
+	// Choosing data types: only those are uploaded, alone or together.
+	other := map[string]func(string) bool{"card": LuhnValid, "tfn": TFNValid, "medicare": MedicareValid}
+	digits := regexp.MustCompile(`\d[\d -]{7,18}\d`)
+	for _, keys := range [][]string{{"tfn"}, {"medicare", "card"}} {
+		kinds, err := kindsFor(keys)
+		if err != nil || len(kinds) != len(keys) {
+			t.Fatalf("kindsFor(%v) = %v, %v", keys, kinds, err)
+		}
+		vs := dlpVariants(kinds)
+		want := 5 * len(keys)
+		if len(keys) > 1 {
+			want += 2
+		}
+		if len(vs) != want {
+			t.Errorf("%v: %d variants, want %d", keys, len(vs), want)
+		}
+		chosen := map[string]bool{}
+		for _, k := range keys {
+			chosen[k] = true
+		}
+		for _, v := range vs {
+			body := v.sent(NewGen(11)).Body
+			if u, err := url.QueryUnescape(body); err == nil && !strings.Contains(body, "\n") {
+				body = u
+			}
+			for _, k := range DataKinds {
+				if !chosen[k.Key] && (strings.Contains(body, k.ID) || strings.Contains(body, k.Title)) {
+					t.Errorf("%v: %s names %s", keys, v.name, k.Key)
+				}
+			}
+			// Every number in it is valid for one of the chosen kinds
+			// (multipart boundary lines are random hex, not data).
+			body = regexp.MustCompile(`(?m)^--.*$`).ReplaceAllString(body, "")
+			for _, num := range digits.FindAllString(body, -1) {
+				ok := false
+				for k := range chosen {
+					ok = ok || other[k](num)
+				}
+				if !ok && len(strings.NewReplacer(" ", "", "-", "").Replace(num)) >= 9 {
+					t.Errorf("%v: %s carries %q, which is none of the chosen kinds", keys, v.name, num)
+				}
+			}
+		}
+	}
+	if _, err := kindsFor([]string{"passport"}); err == nil {
+		t.Error("unknown data type accepted")
+	}
+
 	// No two number columns touch in the export.
-	for _, line := range strings.Split(string(CSV(NewGen(5).Records(5))), "\n")[2:] {
+	for _, line := range strings.Split(string(CSV(NewGen(5).Records(5), DataKinds)), "\n")[2:] {
 		if regexp.MustCompile(`\d,\d`).MatchString(line) {
 			t.Errorf("number columns side by side: %s", line)
 		}

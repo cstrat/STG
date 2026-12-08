@@ -103,6 +103,21 @@ type Result struct {
 
 	Expected string `json:"expected,omitempty"`
 	Pass     *bool  `json:"pass,omitempty"`
+
+	// Sent is what a simulation uploaded. It is stored beside the result, not
+	// in it, so the live feed and the exports stay small; HasSent says it can
+	// be fetched.
+	Sent    *Sent `json:"-"`
+	HasSent bool  `json:"has_sent,omitempty"`
+}
+
+// Sent is the body of a simulated upload, kept so the user can see exactly
+// what was submitted. It only ever holds data STG invented.
+type Sent struct {
+	ContentType string   `json:"content_type"`
+	Body        string   `json:"body"`
+	Shape       string   `json:"shape"` // e.g. "JSON with plain-word field names"
+	Data        []string `json:"data"`  // which kinds of number it carries: card, tfn, medicare
 }
 
 // Run is one execution of a campaign.

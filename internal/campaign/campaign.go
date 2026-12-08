@@ -237,6 +237,14 @@ func (c *Campaign) Validate(cat *catalog.Catalog) error {
 		if t.Expect != "" && !model.ValidVerdict(t.Expect) {
 			return fmt.Errorf("campaign: security test %s: invalid expect", t.Type)
 		}
+		if len(t.Data) > 0 {
+			if t.Type != sim.DLP {
+				return fmt.Errorf("campaign: security test %s: data applies to dlp only", t.Type)
+			}
+			if _, err := sim.DLPPreview(t.Data); err != nil {
+				return fmt.Errorf("campaign: %w", err)
+			}
+		}
 	}
 	return nil
 }

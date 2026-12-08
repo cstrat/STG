@@ -62,6 +62,81 @@ function toast(msg, isError) {
 }
 const oops = (e) => toast(e.message || String(e), true);
 
+// ---------- "what was uploaded" pop-up for the DLP simulation ----------
+
+const DLP_KINDS = [
+  ['card', 'Credit cards', 'Credit card numbers',
+    'Invented numbers on the test prefixes the card schemes publish (such as 4242 42...). They pass the Luhn checksum that DLP products verify, and are written three ways: spaced, unspaced and dashed.'],
+  ['tfn', 'Tax file numbers', 'Australian tax file numbers',
+    'Invented 9-digit numbers that pass the tax file number check-digit formula, written spaced and unspaced. They belong to nobody.'],
+  ['medicare', 'Medicare numbers', 'Australian Medicare numbers',
+    'Invented 10-digit numbers with a valid Medicare check digit, written spaced and unspaced. They belong to nobody.'],
+];
+const SHAPE_NOTES = [
+  ['code-style', 'The field names are written the way software writes them, for example tax_file_number. A DLP rule that needs a keyword beside the number often misses these.'],
+  ['plain-word', 'The field names are written in plain words, for example Tax File Number. This is the wording that keyword-based DLP rules look for.'],
+  ['web form', 'Sent the way a browser submits a form: each space becomes "+" and punctuation is percent-encoded.'],
+  ['file upload', 'Sent as a file attachment in a multipart form, the way a browser uploads a file. The lines starting with "--" separate the parts.'],
+];
+const fmtSize = (n) => (n < 1024 ? n + ' bytes' : (n / 1024).toFixed(1) + ' KB');
+
+// items: [{name, shape, data, content_type, body}]. ctx (optional) is the
+// result the upload belongs to.
+function showUploads(title, intro, items, ctx) {
+  const dlg = h('dialog', { class: 'modal', 'aria-label': title });
+  const meta = h('div', { class: 'dim' });
+  const notes = h('ul', { class: 'sent-notes' });
+  const pre = h('pre', { class: 'sent', tabIndex: 0 });
+  let cur = items[0];
+  function show(it) {
+    cur = it;
+    meta.textContent = 'Sent as ' + it.content_type.split(';')[0] + ' \u00B7 ' + fmtSize(new Blob([it.body]).size) +
+      (ctx ? ' \u00B7 to ' + ctx.url : '');
+    const lines = DLP_KINDS.filter((k) => (it.data || []).includes(k[0])).map((k) => h('li', null, h('strong', null, k[2] + ': '), k[3]));
+    for (const [key, text] of SHAPE_NOTES) if ((it.shape || '').includes(key)) lines.push(h('li', null, text));
+    notes.replaceChildren(...lines);
+    pre.textContent = it.body;
+    pre.scrollTop = 0;
+  }
+  const pick = items.length > 1
+    ? h('select', { 'aria-label': 'Upload to show', onchange: (e) => show(items[e.target.value]) },
+      items.map((it, i) => h('option', { value: i }, (i + 1) + '. ' + it.name)))
+    : null;
+  const copy = h('button', { class: 'btn small', type: 'button', onclick: () => {
+    navigator.clipboard.writeText(cur.body).then(() => toast('Copied'), oops);
+  } }, 'Copy');
+  dlg.append(
+    h('div', { class: 'modal-head' }, h('h2', null, title),
+      h('button', { class: 'btn small', type: 'button', onclick: () => dlg.close() }, 'Close')),
+    h('div', { class: 'modal-body' },
+      h('p', null, intro),
+      ctx ? h('p', null, badge(ctx.verdict), ' ', ctx.verdict === 'blocked' ? 'This upload was stopped before it reached the site.'
+        : ctx.verdict === 'allowed' ? 'This upload reached the site: nothing stopped it.' : 'This upload did not get a clear answer.') : null,
+      pick ? h('div', { class: 'field' }, h('label', null, 'Upload'), pick) : (items[0].name ? h('p', null, h('strong', null, items[0].name)) : null),
+      notes,
+      h('div', { class: 'row sent-bar' }, meta, copy),
+      pre));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  document.body.append(dlg);
+  show(cur);
+  dlg.showModal();
+}
+
+const SENT_INTRO = 'Everything below was invented by STG for this test. Nothing was read from this computer.';
+
+function viewSent(r) {
+  api('GET', '/api/results/' + r.id + '/sent').then((sent) => {
+    showUploads('What was uploaded', SENT_INTRO, [{ ...sent, name: (r.detail || '').replace(/^uploaded synthetic /, '').replace(/, \d+ bytes$/, '') }], r);
+  }).catch(oops);
+}
+
+function previewDLP(data) {
+  api('GET', '/api/sim/dlp/preview' + (data && data.length ? '?data=' + data.join(',') : '')).then((items) => {
+    showUploads('What the DLP test uploads', SENT_INTRO + ' These are examples: the numbers are different on every run, the shapes are the same. Each upload goes to every target.', items);
+  }).catch(oops);
+}
+
 // Button icons: inline SVG drawn on a 16px grid, coloured by the button text.
 const ICONS = {
   play: ['f', 'M4.5 2.6v10.8l9-5.4z'],
@@ -207,6 +282,7 @@ function draftCampaign() {
     if (t.ports) out.ports = t.ports;
     if (t.count > 0) out.count = t.count;
     if (t.interval) out.interval = t.interval;
+    if (t.type === 'dlp' && t.data && t.data.length) out.data = t.data;
     return out;
   });
   if (!c.continuous) c.duration = '0s';
@@ -325,8 +401,8 @@ function viewCampaign() {
   d.security_tests = d.security_tests || [];
   const list = (v) => v.split(/[\s,]+/).filter(Boolean);
   const SIMS = [
-    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up credit card, Australian tax file and Medicare numbers to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each type goes up on its own as a text file, JSON and a web form, then all three together, so the results show which DLP rule caught what. JSON and forms are sent with both code-style and plain-word field names, because many DLP rules need a keyword next to the number. Never reads a file from this computer.',
-      targets: 'dlptest.com, or your own URL', opts: [['count', 'Uploads', 'number', 'all 17']] },
+    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up numbers of the kinds ticked below to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each kind goes up on its own as a text file, JSON and a web form, then together, so the results show which DLP rule caught what. Never reads a file from this computer.',
+      targets: 'dlptest.com, or your own URL', opts: [['count', 'Uploads', 'number', 'all']], data: true },
     { type: 'eicar', name: 'Anti-malware test file', what: 'Downloads harmless industry test files: EICAR plain and zipped, over HTTP and HTTPS, and the two AMTSO test programs. Kept in memory only, never run.',
       targets: 'Public EICAR and AMTSO test files', opts: [] },
     { type: 'portscan', name: 'Port scan', what: 'Ordinary TCP connections to hosts you enter, rate limited. Asks you to confirm on every run.',
@@ -354,16 +430,31 @@ function viewCampaign() {
       mk({ type, placeholder: ph, min: type === 'number' ? 1 : null }, (t) => t[key] || '', (t, v) => { t[key] = type === 'number' ? Number(v) || 0 : v; })));
     const expect = h('select', { 'aria-label': m.name + ' expected verdict', onchange: (e) => { const t = get(); if (t) { t.expect = e.target.value; saveDraft(); } } },
       h('option', { value: '' }, 'No expectation'), VERDICTS.map((v) => h('option', { value: v }, VMETA[v].label)));
+    // DLP only: which kinds of number to upload. No list means all of them.
+    const kindBoxes = !m.data ? [] : DLP_KINDS.map(([key, label]) => {
+      const box = h('input', { type: 'checkbox', 'aria-label': 'Upload ' + label, onchange: () => {
+        const t = get();
+        if (!t) return;
+        const picked = kindBoxes.filter((k) => k.box.checked).map((k) => k.key);
+        if (!picked.length) { box.checked = true; toast('Keep at least one kind of data ticked.', true); return; }
+        if (picked.length === DLP_KINDS.length) delete t.data; else t.data = picked;
+        saveDraft(); updateCount();
+      } });
+      return { key, box, el: h('label', { class: 'check' }, box, label) };
+    });
+    const preview = !m.data ? null : h('button', { class: 'btn small', type: 'button', onclick: () => { const t = get(); previewDLP(t && t.data); } }, 'Show what is sent');
+    const extra = !m.data ? null : h('div', { class: 'row simdata' }, kindBoxes.map((k) => k.el), preview);
     function sync() {
       const t = get();
       on.checked = !!t;
+      for (const k of kindBoxes) { k.box.disabled = !t; k.box.checked = !t || !t.data || !t.data.length || t.data.includes(k.key); k.el.classList.toggle('off', !t); }
       for (const i of inputs) { i.el.disabled = !t; i.el.value = t ? i.read(t) : ''; }
       expect.disabled = !t;
       expect.value = (t && t.expect) || '';
     }
     sync();
     return h('tr', null,
-      h('td', { class: 'top' }, h('label', { class: 'check' }, on, h('strong', null, m.name)), h('div', { class: 'dim simwhat' }, m.what)),
+      h('td', { class: 'top' }, h('label', { class: 'check' }, on, h('strong', null, m.name)), h('div', { class: 'dim simwhat' }, m.what), extra),
       h('td', { class: 'top' }, targets), h('td', { class: 'top' }, h('div', { class: 'row' }, opts)), h('td', { class: 'top' }, expect));
   });
   const simsPanel = panel('Security simulations (optional)',
@@ -468,6 +559,7 @@ function logLine(r) {
   chip(ms === '-' ? '' : ms);
   chip(r.vendor_category);
   chip(r.detail);
+  if (r.has_sent) chips.push(h('span', { class: 'chip' }, h('button', { class: 'linkbtn', type: 'button', onclick: () => viewSent(r) }, 'view upload')));
   chip(r.proceeded ? 'proceeded' : '');
   chip(r.pass === false ? 'expected ' + r.expected : '', 'alert');
   return h('div', { class: 'ev v-' + r.verdict + (r.parent_id ? ' hop' : '') },
@@ -759,7 +851,8 @@ async function viewReport(id) {
       h('td', { class: 'top' }, r.category_name, h('div', { class: 'dim' }, r.mode)),
       h('td', { class: 'url top' }, r.parent_id ? h('span', { class: 'dim' }, '\u21B3 ') : null, r.url,
         r.final_url && r.final_url !== r.url ? h('div', { class: 'dim' }, '\u2192 ' + r.final_url) : null,
-        r.detail ? h('div', { class: 'dim' }, r.detail) : null),
+        r.detail ? h('div', { class: 'dim' }, r.detail) : null,
+        r.has_sent ? h('div', null, h('button', { class: 'linkbtn', type: 'button', onclick: () => viewSent(r) }, 'View what was uploaded')) : null),
       h('td', { class: 'top' }, badge(r.verdict), r.proceeded ? h('span', { class: 'dim' }, ' proceeded') : null,
         r.screenshot ? h('div', null, h('a', { href: '/api/screenshots/' + encodeURIComponent(r.screenshot), target: '_blank', rel: 'noopener' }, 'screenshot')) : null),
       h('td', { class: 'top' }, r.verdict === 'failed' ? r.fail_reason : (r.block_method || ''),

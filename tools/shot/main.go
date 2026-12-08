@@ -44,6 +44,11 @@ func main() {
 			p.MustEval(`t => { document.documentElement.dataset.theme = t }`, theme)
 			time.Sleep(400 * time.Millisecond)
 		}
+		// SHOT_JS runs in the page first, e.g. to open a dialog.
+		if js := os.Getenv("SHOT_JS"); js != "" {
+			p.MustEval(js)
+			time.Sleep(1200 * time.Millisecond)
+		}
 		data, err := p.Screenshot(true, &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatPng})
 		if err != nil {
 			fmt.Println(name, err)

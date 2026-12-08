@@ -4,6 +4,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -38,6 +39,11 @@ CREATE TABLE IF NOT EXISTS results (
   data      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS results_run ON results(run_id, id);
+CREATE TABLE IF NOT EXISTS sent (
+  result_id INTEGER PRIMARY KEY,
+  run_id    INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  data      TEXT NOT NULL
+);
 `
 
 // Store is the results database.
@@ -124,6 +130,7 @@ func (s *Store) SaveResult(r *model.Result) error {
 	if r.ID, err = res.LastInsertId(); err != nil {
 		return err
 	}
+	r.HasSent = r.Sent != nil
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -131,7 +138,36 @@ func (s *Store) SaveResult(r *model.Result) error {
 	if _, err := tx.Exec(`UPDATE results SET data=? WHERE id=?`, string(data), r.ID); err != nil {
 		return err
 	}
+	if r.Sent != nil {
+		sent, err := json.Marshal(r.Sent)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO sent(result_id, run_id, data) VALUES(?,?,?)`, r.ID, r.RunID, string(sent)); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+// Sent returns what the simulation behind a result uploaded, or nil if
+// nothing was kept for it.
+func (s *Store) Sent(resultID int64) (*model.Sent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var data string
+	err := s.db.QueryRow(`SELECT data FROM sent WHERE result_id=?`, resultID).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out model.Sent
+	if err := json.Unmarshal([]byte(data), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // UpdateResult rewrites a stored result (e.g. to attach a screenshot).

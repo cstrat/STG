@@ -102,6 +102,12 @@ To send the DLP uploads and beacons to a server of your own instead, set
 **Your own upload URL** in Settings. The DNS domain is set there too. Only
 scan hosts you are authorised to test.
 
+In the DLP test, tick which kinds of number to upload (credit cards, tax file
+numbers, Medicare numbers). **Show what is sent** opens examples of every
+upload before you run it, and each DLP result in the Live log and the report
+has a link that shows exactly what that upload contained. In a campaign file
+the choice is `data: [card, tfn, medicare]`.
+
 For DLP to see an upload, the policy needs deep (SSL) inspection and a DLP
 profile; the built-in patterns usually cover card numbers, while tax file and
 Medicare numbers may need a custom pattern.
