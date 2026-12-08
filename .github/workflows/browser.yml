@@ -1,0 +1,36 @@
+name: Browser tests
+
+# The tests that drive a real installed browser. Run by hand from the Actions
+# tab, since they are slower than the ordinary CI.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-edge
+            os: windows-latest
+            browser: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          - name: windows-chrome
+            os: windows-latest
+            browser: 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+          - name: macos-chrome
+            os: macos-latest
+            browser: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: "0"
+      STG_TEST_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -v -count=1 -timeout 10m ./internal/campaign/
