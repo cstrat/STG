@@ -325,8 +325,8 @@ function viewCampaign() {
   d.security_tests = d.security_tests || [];
   const list = (v) => v.split(/[\s,]+/).filter(Boolean);
   const SIMS = [
-    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up customer records (test card numbers, tax file and Medicare numbers) to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Never reads a file from this computer.',
-      targets: 'dlptest.com, or your own URL', opts: [['count', 'Uploads', 'number', '4']] },
+    { type: 'dlp', name: 'DLP upload', what: 'Uploads made-up credit card, Australian tax file and Medicare numbers to dlptest.com, a public DLP test site that discards them, over HTTPS and HTTP. Each type goes up on its own as a text file, JSON and a web form, then all three together, so the results show which DLP rule caught what. Never reads a file from this computer.',
+      targets: 'dlptest.com, or your own URL', opts: [['count', 'Uploads', 'number', 'all 11']] },
     { type: 'eicar', name: 'Anti-malware test file', what: 'Downloads harmless industry test files: EICAR plain and zipped, over HTTP and HTTPS, and the two AMTSO test programs. Kept in memory only, never run.',
       targets: 'Public EICAR and AMTSO test files', opts: [] },
     { type: 'portscan', name: 'Port scan', what: 'Ordinary TCP connections to hosts you enter, rate limited. Asks you to confirm on every run.',

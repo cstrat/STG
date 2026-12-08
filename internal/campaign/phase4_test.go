@@ -92,7 +92,7 @@ func TestSecuritySimulations(t *testing.T) {
 	}
 	camp := campaign.Defaults()
 	camp.SecurityTests = []campaign.SecTest{
-		{Type: sim.DLP, Expect: model.Blocked},
+		{Type: sim.DLP, Count: 4, Expect: model.Blocked},
 		{Type: sim.DLP, Targets: []string{f.srv.URL(testserver.Blocked)}, Count: 1, Expect: model.Blocked},
 		{Type: sim.EICAR, Targets: []string{sink.URL + "/eicar", f.srv.URL(testserver.Antivirus), f.srv.URL(testserver.Allowed)}},
 		{Type: sim.PortScan, Targets: []string{"127.0.0.1"}, Ports: strconv.Itoa(openPort) + "," + strconv.Itoa(closedPort)},
@@ -130,7 +130,7 @@ func TestSecuritySimulations(t *testing.T) {
 	if got := verdicts("sim-dlp"); got != "allowed,allowed,allowed,allowed,blocked" {
 		t.Errorf("dlp verdicts: %s (%s)", got, by["sim-dlp"][len(by["sim-dlp"])-1].Error)
 	}
-	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), "card_number=") {
+	if uploads.Load() != 4 || !strings.Contains(lastUpload.Load().(string), "Tax file number (TFN): ") {
 		t.Errorf("sink saw %d uploads", uploads.Load())
 	}
 	if p := by["sim-dlp"][0].Pass; p == nil || *p {

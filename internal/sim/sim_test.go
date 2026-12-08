@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -161,5 +162,48 @@ func TestPlanSafetyRules(t *testing.T) {
 	}
 	if a, b := RandomLabel(), RandomLabel(); a == b || len(a) != 32 {
 		t.Errorf("labels %q %q", a, b)
+	}
+}
+
+// Every DLP upload carries valid numbers of the type it is named for, and
+// the per-type uploads carry no other type.
+func TestDLPVariants(t *testing.T) {
+	valid := map[string]func(string) bool{
+		"credit_card_number": LuhnValid,
+		"tax_file_number":    TFNValid,
+		"medicare_number":    MedicareValid,
+	}
+	g := NewGen(7)
+	for _, k := range DataKinds {
+		vals := g.Values(k, 6)
+		forms := map[bool]bool{}
+		for _, v := range vals {
+			if !valid[k.ID](v) {
+				t.Errorf("%s: %q is not valid", k.ID, v)
+			}
+			forms[strings.ContainsAny(v, " -")] = true
+		}
+		if len(forms) != 2 {
+			t.Errorf("%s: want both separated and unseparated forms, got %v", k.ID, vals)
+		}
+		doc := string(g.Text(k, 4))
+		if !strings.Contains(doc, Notice) || strings.Count(doc, k.Label+": ") != 4 {
+			t.Errorf("%s text document:\n%s", k.ID, doc)
+		}
+	}
+	if n := len(dlpVariants); n != 3*len(DataKinds)+2 {
+		t.Errorf("%d variants", n)
+	}
+	for _, v := range dlpVariants {
+		ct, body := v.build(NewGen(9))
+		if ct == "" || len(body) < 100 {
+			t.Errorf("%s: content type %q, %d bytes", v.name, ct, len(body))
+		}
+	}
+	// No two number columns touch in the export.
+	for _, line := range strings.Split(string(CSV(NewGen(5).Records(5))), "\n")[2:] {
+		if regexp.MustCompile(`\d,\d`).MatchString(line) {
+			t.Errorf("number columns side by side: %s", line)
+		}
 	}
 }

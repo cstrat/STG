@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/base32"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -252,23 +253,52 @@ type dlpVariant struct {
 	build func(g *Gen) (contentType string, body []byte)
 }
 
-var dlpVariants = []dlpVariant{
-	{"CSV file upload (multipart form)", func(g *Gen) (string, []byte) {
-		var b bytes.Buffer
-		w := multipart.NewWriter(&b)
-		f, _ := w.CreateFormFile("file", "customer-export.csv")
-		f.Write(CSV(g.Records(50)))
-		w.WriteField("comment", "quarterly export")
-		w.Close()
-		return w.FormDataContentType(), b.Bytes()
-	}},
-	{"CSV in the request body", func(g *Gen) (string, []byte) { return "text/csv", CSV(g.Records(50)) }},
-	{"JSON API payload", func(g *Gen) (string, []byte) { return "application/json", JSON(g.Records(25)) }},
-	{"web form with card and tax numbers", func(g *Gen) (string, []byte) {
-		r := g.Record()
-		v := url.Values{"name": {r.Name}, "email": {r.Email}, "card_number": {r.CreditCard}, "tfn": {r.TFN}, "medicare": {r.Medicare}, "ssn": {r.SSN}, "note": {Notice}}
-		return "application/x-www-form-urlencoded", []byte(v.Encode())
-	}},
+// dlpVariants are the uploads of one DLP test. Each type of number first
+// goes up on its own in three common shapes, so a result can be tied to one
+// DLP rule; then everything goes up together as a customer export.
+var dlpVariants = buildDLPVariants()
+
+func buildDLPVariants() []dlpVariant {
+	var vs []dlpVariant
+	for _, k := range DataKinds {
+		vs = append(vs,
+			dlpVariant{k.Name + ", text file upload", func(g *Gen) (string, []byte) {
+				return multipartFile("customers.txt", g.Text(k, 10))
+			}},
+			dlpVariant{k.Name + ", JSON API payload", func(g *Gen) (string, []byte) {
+				var rows []map[string]string
+				for _, v := range g.Values(k, 10) {
+					rows = append(rows, map[string]string{"name": g.Record().Name, k.ID: v})
+				}
+				b, _ := json.MarshalIndent(map[string]any{"notice": Notice, "customers": rows}, "", "  ")
+				return "application/json", b
+			}},
+			dlpVariant{k.Name + ", web form", func(g *Gen) (string, []byte) {
+				// Unspaced first: a form encodes each space as "+".
+				vals := g.Values(k, 3)
+				v := url.Values{"name": {g.Record().Name}, k.ID: {vals[1]}, k.ID + "_alt": {vals[0]}, "note": {Notice}}
+				return "application/x-www-form-urlencoded", []byte(v.Encode())
+			}},
+		)
+	}
+	return append(vs,
+		dlpVariant{"all three together, CSV file upload", func(g *Gen) (string, []byte) {
+			return multipartFile("customer-export.csv", CSV(g.Records(50)))
+		}},
+		dlpVariant{"all three together, JSON API payload", func(g *Gen) (string, []byte) {
+			return "application/json", JSON(g.Records(25))
+		}},
+	)
+}
+
+func multipartFile(name string, data []byte) (string, []byte) {
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	f, _ := w.CreateFormFile("file", name)
+	f.Write(data)
+	w.WriteField("comment", "quarterly export")
+	w.Close()
+	return w.FormDataContentType(), b.Bytes()
 }
 
 func planDLP(t Test, env Env) ([]Step, error) {
@@ -290,7 +320,7 @@ func planDLP(t Test, env Env) ([]Step, error) {
 			steps = append(steps, Step{Wait: 500 * time.Millisecond, Run: func(ctx context.Context) model.Result {
 				ct, body := v.build(NewGen(mrand.Uint64()))
 				res, _ := do(ctx, env, http.MethodPost, target, ct, body)
-				detail(&res, fmt.Sprintf("uploaded synthetic records: %s, %d bytes", v.name, len(body)))
+				detail(&res, fmt.Sprintf("uploaded synthetic %s, %d bytes", v.name, len(body)))
 				return res
 			}})
 		}
