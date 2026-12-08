@@ -208,6 +208,23 @@ func Build(run *model.Run, results []model.Result, cat *catalog.Catalog) *Report
 		sort.Strings(c.VendorCats)
 	}
 	rep.Latency = summarise(allTotal, allTTFB)
+	// Results arrive in the order requests finished, which varies from run to
+	// run when several go at once. List categories in catalog order so every
+	// report of the same campaign reads the same; anything not in the catalog
+	// (the simulations) follows, in the order it ran.
+	if cat != nil {
+		pos := map[string]int{}
+		for i, c := range cat.Categories {
+			pos[c.ID] = i
+		}
+		rank := func(c *Category) int {
+			if i, ok := pos[c.ID]; ok {
+				return i
+			}
+			return len(pos)
+		}
+		sort.SliceStable(rep.Categories, func(i, j int) bool { return rank(rep.Categories[i]) < rank(rep.Categories[j]) })
+	}
 	return rep
 }
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"stg/internal/catalog"
 	"stg/internal/model"
 )
 
@@ -63,5 +64,24 @@ func TestCompare(t *testing.T) {
 	}
 	if n := strings.Count(buf.String(), "\n"); n != 5 {
 		t.Fatalf("csv rows = %d\n%s", n, buf.String())
+	}
+}
+
+// Categories are listed in catalog order however the results arrived.
+func TestCategoryOrderFollowsCatalog(t *testing.T) {
+	cat := &catalog.Catalog{Categories: []catalog.Category{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}, {ID: "c", Name: "C"}}}
+	results := []model.Result{
+		{ID: 1, Category: "sim-dlp", URL: "u1", Verdict: model.Allowed},
+		{ID: 2, Category: "c", URL: "u2", Verdict: model.Allowed},
+		{ID: 3, Category: "a", URL: "u3", Verdict: model.Allowed},
+		{ID: 4, Category: "sim-eicar", URL: "u4", Verdict: model.Allowed},
+		{ID: 5, Category: "b", URL: "u5", Verdict: model.Allowed},
+	}
+	var got []string
+	for _, c := range Build(&model.Run{}, results, cat).Categories {
+		got = append(got, c.ID)
+	}
+	if strings.Join(got, ",") != "a,b,c,sim-dlp,sim-eicar" {
+		t.Errorf("category order: %v", got)
 	}
 }
